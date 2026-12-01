@@ -85,7 +85,7 @@ assert.equal(st.sources.taches, 2 * 20 + 30);
 assert.equal(st.sources.bonus, 15);               // le lundi 19 est validé, pas le mardi
 assert.equal(st.joursValides, 1);
 // Un tirage de bienvenue tant que la collection est vide, un par succès (V1.10.3), un par tâche de fac faite.
-assert.deepEqual(L.droitsTirage(mo, st), ['bienvenue']);   // V1.10.21 : seulement tous les 5 niveaux, plus la bienvenue
+assert.deepEqual(L.droitsTirage(mo, st), ['bienvenue']);   // niveau 1 : seulement la bienvenue
 mo.tirages.push('bienvenue');
 mo.collection.push({ id: 'ronfleur' });
 assert.deepEqual(L.droitsTirage(mo, st), []);
@@ -580,10 +580,21 @@ assert.deepEqual([...new Set(L.CREATURES.map(c => c.rarete))].sort(), ['commune'
   d.bonusXp = 20; assert.equal(L.stats(d, new Date()).total, 620);
 }
 
-// Un tirage tous les 5 niveaux ; la collection rangée des communes aux légendaires.
+// 2.0.6 : un tirage tous les 2 niveaux (choix d'Emma du 1/12) ; la collection rangée des communes aux légendaires.
 {
   const d = L.vide(); d.collection = [{ id: 'ronfleur' }]; d.bonusXp = L.seuil(11);
-  assert.deepEqual(L.droitsTirage(d, L.stats(d, new Date())), ['niveau:5', 'niveau:10']);
+  assert.equal(d.tirageDepuis, 1);                                       // nouvel utilisateur : dès le niveau 2
+  assert.deepEqual(L.droitsTirage(d, L.stats(d, new Date())), ['niveau:2', 'niveau:4', 'niveau:6', 'niveau:8', 'niveau:10']);
+  // Données d'avant 2.0.6 au niveau 12 : pas de rattrapage, mais le tirage du niveau 10 pas encore ouvert reste à ouvrir.
+  const a = L.vide(); delete a.tirageDepuis; a.niveauVu = 12; a.collection = [{ id: 'ronfleur' }]; a.tirages = ['bienvenue', 'niveau:5'];
+  const lu = L.validerImport(JSON.parse(JSON.stringify(a)));
+  assert.equal(lu.tirageDepuis, 12);
+  assert.deepEqual(L.droitsTirage(lu, L.stats(lu, new Date())), ['niveau:10']);
+  lu.xpGarde = L.seuil(12); lu.bonusXp = L.seuil(14) - L.seuil(12);   // la réserve gardée par l’app, puis deux niveaux de plus
+  assert.deepEqual(L.droitsTirage(lu, L.stats(lu, new Date())), ['niveau:10', 'niveau:14']);
+  // Sans niveau vu (motivation masquée), le niveau atteint sert de départ.
+  const b = L.vide(); delete b.tirageDepuis; b.bonusXp = L.seuil(7);
+  assert.equal(L.migrer(b).tirageDepuis, 7);
   const r = L.creaturesRangees().map(c => L.RANG_RARETE[c.rarete]);
   assert.deepEqual(r, [...r].sort((a, b) => a - b));
 }
@@ -836,9 +847,10 @@ assert.ok(L.habitudeDuJour({ horaires: [] }, 4));
   assert.equal(L.ficheSport('Tennis de table').source.includes('Tennis de Table'), true);
   assert.ok(L.ficheSport('Tennis').source.includes('ITF'));   // le tennis ne prend pas la fiche du tennis de table
   assert.equal(L.ficheSport('Tennis').partielle, undefined);
-  // Prochain tirage : niveau 1 à 0 XP → niveau 5 dans 1 000 XP ; pile au niveau 5 → niveau 10 dans 3 500 XP.
-  assert.deepEqual(L.prochainTirage({ niveau: L.niveau(0), total: 0 }), { niveau: 5, xp: 1000 });
-  assert.deepEqual(L.prochainTirage({ niveau: L.niveau(1000), total: 1000 }), { niveau: 10, xp: 3500 });
+  // Prochain tirage (2.0.6) : niveau 1 à 0 XP → niveau 2 dans 100 XP ; pile au niveau 4 → niveau 6 dans 900 XP ; niveau 5 → 6.
+  assert.deepEqual(L.prochainTirage({ niveau: L.niveau(0), total: 0 }), { niveau: 2, xp: 100 });
+  assert.deepEqual(L.prochainTirage({ niveau: L.niveau(600), total: 600 }), { niveau: 6, xp: 900 });
+  assert.deepEqual(L.prochainTirage({ niveau: L.niveau(1200), total: 1200 }), { niveau: 6, xp: 300 });
   assert.equal(L.ficheSport('Sabre laser').modes, true);
   assert.equal(L.ficheSport('Karaté').partielle, undefined);
   assert.ok(L.ficheSport('Boxe').source.includes('boxe'));
@@ -886,6 +898,39 @@ assert.ok(L.habitudeDuJour({ horaires: [] }, 4));
   assert.equal(lu.profil.sportsInfos[0].mode, 'combat');
   assert.equal(lu.profil.sportsInfos[1].mode, undefined);
   assert.deepEqual([lu.profil.sportsInfos[0].fiche, lu.profil.sportsInfos[0].ficheSource, lu.profil.sportsInfos[0].ficheEnvoyee, lu.profil.sportsInfos[1].ficheEnvoyee], ['Règles', 'FFE 2026', true, undefined]);
+}
+
+// 2.0.6 : 4 formes différentes par créature ; la forme 1 est son dessin de la collection, le stade 0 la montre aussi.
+{
+  const cle = e => JSON.stringify(e), suites = new Set();
+  for (const c of L.CREATURES) {
+    const f = [1, 2, 3, 4].map(s => cle(L.evolution(c, s)));
+    assert.equal(new Set(f).size, 4, c.id);
+    assert.equal(f[0], cle(L.evolution(c, 0)));
+    const e1 = L.evolution(c, 1);
+    assert.equal(e1.corps === c.forme || e1.orne === c.forme, true, c.id);
+    const [e2, e3, e4] = [2, 3, 4].map(s => L.evolution(c, s));
+    assert.ok(e2.motif && e3.corps !== e1.corps && e4.coiffe, c.id);                 // motif, puis autre corps, puis coiffe
+    assert.equal((e3.orne ? 1 : 0) + (e3.orne2 ? 1 : 0), (e1.orne ? 1 : 0) + 1, c.id);   // un ornement de plus au stade 3
+    assert.ok(e3.orne !== e3.orne2, c.id);
+    assert.ok(L.evolution(c, 4).orne !== 9 || L.evolution(c, 4).coiffe === 2, c.id);   // sur une couronne, seulement un halo
+    suites.add(f.slice(1).join());
+  }
+  assert.ok(suites.size >= 24);   // des suites variées d'une créature à l'autre (la couleur les distingue aussi)
+}
+
+// 2.0.6 : la visite guidée montre de vrais éléments de la page (les onglets, le +), courte et avec un texte par étape.
+{
+  const { readFileSync } = await import('node:fs');
+  const page = readFileSync(new URL('./index.html', import.meta.url), 'utf8'), app = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  assert.ok(L.VISITE.length <= 7);
+  for (const [sel, titre, texte] of L.VISITE) {
+    assert.ok(titre && texte.length < 200, sel);
+    const onglet = sel.match(/data-v="(\w+)"/)?.[1];
+    if (onglet) assert.ok(page.includes(`data-v="${onglet}"`), sel);
+    else if (sel === '.fab') assert.ok(page.includes('class="fab"'));
+    else assert.ok(sel.startsWith('#balade') && app.includes("id: 'balade'"), sel);
+  }
 }
 
 console.log('ok');

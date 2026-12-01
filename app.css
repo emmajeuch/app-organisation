@@ -297,9 +297,9 @@ select.choix { height: 40px; border: 0; border-radius: 10px; padding: 0 10px; ba
 .fig span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crea { width: 100%; aspect-ratio: 1; max-width: 100%; border-radius: 16px; background: color-mix(in srgb, var(--c) 22%, var(--surface)); display: grid; place-items: center; }
 .crea i { position: relative; width: 58%; aspect-ratio: 1; background: var(--c); border-radius: 50% 50% 44% 44% / 60% 60% 40% 40%; }
-.crea.forme-1 i { border-radius: 42% 58% 50% 50% / 50% 50% 50% 50%; width: 62%; aspect-ratio: 1.15; }
-.crea.forme-2 i { border-radius: 50% 50% 20% 20% / 70% 70% 30% 30%; }
-.crea.forme-3 i { border-radius: 30%; width: 54%; }
+.crea.corps-1 i { border-radius: 42% 58% 50% 50% / 50% 50% 50% 50%; width: 62%; aspect-ratio: 1.15; }
+.crea.corps-2 i { border-radius: 50% 50% 20% 20% / 70% 70% 30% 30%; }
+.crea.corps-3 i { border-radius: 30%; width: 54%; }
 .crea i::before, .crea i::after { content: ""; position: absolute; top: 36%; width: 17%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff 0 24%, #15171C 26%); }
 .crea i::before { left: 25%; }
 .crea i::after { right: 25%; }
@@ -372,12 +372,23 @@ textarea.copie { width: 100%; min-height: 160px; border: 0; border-radius: 12px;
 .compagnon { width: 96px; flex-shrink: 0; display: grid; place-items: center; }
 .compagnon-carte.petit .compagnon { width: 56px; }
 .compagnon .crea { width: var(--taille); transition: width .4s; }
-/* Un accessoire par stade : rien, un bandeau, une étoile, une couronne. */
-.compagnon .crea { position: relative; }
-.compagnon.stade-2 .crea::after, .compagnon.stade-3 .crea::after, .compagnon.stade-4 .crea::after { content: ""; position: absolute; left: 50%; transform: translateX(-50%); }
-.compagnon.stade-2 .crea::after { top: 22%; width: 44%; height: 7%; border-radius: 4px; background: var(--ink); }
-.compagnon.stade-3 .crea::after { top: 2%; width: 26%; aspect-ratio: 1; background: #FFD447; clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
-.compagnon.stade-4 .crea::after { top: 0; width: 40%; height: 18%; background: #D9A520; clip-path: polygon(0 100%, 0 20%, 25% 60%, 50% 0, 75% 60%, 100% 20%, 100% 100%); }
+/* 2.0.6 : 4 formes par créature (evolution, logique.js). Motif sur le corps (ventre, taches, marques, joues), coiffe et halo. */
+.crea { --fonce: color-mix(in srgb, var(--c) 58%, #000); }
+.crea.motif-1 i { background-image: radial-gradient(ellipse 40% 34% at 50% 78%, color-mix(in srgb, var(--c) 30%, #fff) 97%, transparent); }
+.crea.motif-2 i { background-image: radial-gradient(circle at 20% 72%, var(--fonce) 0 12%, transparent 13%), radial-gradient(circle at 80% 70%, var(--fonce) 0 10%, transparent 11%), radial-gradient(circle at 56% 92%, var(--fonce) 0 9%, transparent 10%), radial-gradient(circle at 50% 12%, var(--fonce) 0 9%, transparent 10%); }
+.crea.motif-3 i { background-image: linear-gradient(var(--fonce), var(--fonce)), linear-gradient(var(--fonce), var(--fonce)), linear-gradient(var(--fonce), var(--fonce));
+  background-size: 12% 28%, 10% 20%, 10% 20%; background-position: 50% 2%, 28% 10%, 72% 10%; background-repeat: no-repeat; }
+.crea.motif-4 i { background-image: linear-gradient(transparent 60%, var(--fonce) 60%); }
+.crea.evo-4 i { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 40%, transparent), 0 0 18px color-mix(in srgb, var(--c) 75%, transparent); }
+.crea[class*="coiffe-"]::before { content: none; position: absolute; left: 50%; transform: translateX(-50%); z-index: 2; pointer-events: none; }
+.crea.coiffe-1::before { content: ""; top: 2%; width: 26%; aspect-ratio: 1; background: #FFD447; clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+.crea.coiffe-2::before { content: ""; top: 4%; width: 46%; height: 11%; border-radius: 50%; border: 3px solid #FFE48A; box-shadow: 0 0 8px #FFE48A; }
+.crea.coiffe-3::before { content: ""; top: 1%; width: 24%; height: 24%; background: linear-gradient(#FFD447, #FF6A3D); clip-path: polygon(50% 0, 70% 34%, 64% 10%, 92% 50%, 82% 100%, 18% 100%, 8% 50%, 36% 10%, 30% 34%); }
+.crea.coiffe-4::before { content: ""; top: 0; width: 40%; height: 18%; background: #D9A520; clip-path: polygon(0 100%, 0 20%, 25% 60%, 50% 0, 75% 60%, 100% 20%, 100% 100%); }
+/* Les formes pas encore atteintes : en silhouette. */
+.evos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; }
+.evos .fig small { color: var(--ink-2); }
+.evos .cachee .crea > *, .evos .cachee .crea::before { filter: brightness(0); opacity: .3; }
 
 /* V1.8 : Aujourd'hui en forme d'emploi du temps */
 .jour-edt { --row: 19px; }
@@ -630,27 +641,27 @@ dialog .choix-couleur .nuances { height: 200px; }
 /* V1.10.18 : de nouveaux dessins. <b> porte ce qui dépasse du corps : cornes, oreilles, antennes, ailes, bras, couronne. */
 .crea { position: relative; }
 .crea i { z-index: 1; }
-.crea b { position: absolute; left: 50%; top: 50%; width: 58%; aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none; }
-.crea b::before, .crea b::after { content: none; position: absolute; }
-.crea.forme-4 b::before, .crea.forme-4 b::after { content: ""; top: -16%; width: 20%; height: 30%; background: #F3E9D2; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.crea.forme-4 b::before { left: 18%; transform: rotate(-18deg); }
-.crea.forme-4 b::after { right: 18%; transform: rotate(18deg); }
-.crea.forme-5 b::before, .crea.forme-5 b::after { content: ""; top: -14%; width: 26%; height: 30%; background: color-mix(in srgb, var(--c) 80%, #000); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.crea.forme-5 b::before { left: 8%; transform: rotate(-14deg); }
-.crea.forme-5 b::after { right: 8%; transform: rotate(14deg); }
-.crea.forme-6 b::before, .crea.forme-6 b::after { content: ""; top: -30%; width: 16%; height: 38%;
+.crea b, .crea u { position: absolute; left: 50%; top: 50%; width: 58%; aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none; }
+.crea b::before, .crea b::after, .crea u::before, .crea u::after { content: none; position: absolute; }
+.crea .o4::before, .crea .o4::after { content: ""; top: -16%; width: 20%; height: 30%; background: #F3E9D2; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.crea .o4::before { left: 18%; transform: rotate(-18deg); }
+.crea .o4::after { right: 18%; transform: rotate(18deg); }
+.crea .o5::before, .crea .o5::after { content: ""; top: -14%; width: 26%; height: 30%; background: color-mix(in srgb, var(--c) 80%, #000); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.crea .o5::before { left: 8%; transform: rotate(-14deg); }
+.crea .o5::after { right: 8%; transform: rotate(14deg); }
+.crea .o6::before, .crea .o6::after { content: ""; top: -30%; width: 16%; height: 38%;
   background: radial-gradient(circle at 50% 16%, color-mix(in srgb, var(--c) 60%, #fff) 0 22%, transparent 24%), linear-gradient(to right, transparent 44%, #15171C 44% 56%, transparent 56%) 0 30% / 100% 70% no-repeat; }
-.crea.forme-6 b::before { left: 20%; transform: rotate(-12deg); }
-.crea.forme-6 b::after { right: 20%; transform: rotate(12deg); }
-.crea.forme-7 b::before, .crea.forme-7 b::after { content: ""; top: 6%; width: 48%; height: 58%; background: color-mix(in srgb, var(--c) 50%, #fff); opacity: .9; animation: aile .5s ease-in-out infinite alternate; }
-.crea.forme-7 b::before { left: -36%; border-radius: 80% 20% 60% 40%; transform-origin: 100% 50%; }
-.crea.forme-7 b::after { right: -36%; border-radius: 20% 80% 40% 60%; transform-origin: 0 50%; }
+.crea .o6::before { left: 20%; transform: rotate(-12deg); }
+.crea .o6::after { right: 20%; transform: rotate(12deg); }
+.crea .o7::before, .crea .o7::after { content: ""; top: 6%; width: 48%; height: 58%; background: color-mix(in srgb, var(--c) 50%, #fff); opacity: .9; animation: aile .5s ease-in-out infinite alternate; }
+.crea .o7::before { left: -36%; border-radius: 80% 20% 60% 40%; transform-origin: 100% 50%; }
+.crea .o7::after { right: -36%; border-radius: 20% 80% 40% 60%; transform-origin: 0 50%; }
 @keyframes aile { from { transform: rotate(-10deg) scaleY(1); } to { transform: rotate(10deg) scaleY(.8); } }
-.crea.forme-8 i { opacity: .9; border-radius: 50% 50% 30% 30% / 62% 62% 38% 38%; box-shadow: 0 6px 14px color-mix(in srgb, var(--c) 45%, transparent); }
-.crea.forme-8 b::before, .crea.forme-8 b::after { content: ""; top: 52%; width: 22%; height: 18%; border-radius: 50%; background: var(--c); opacity: .85; }
-.crea.forme-8 b::before { left: -10%; transform: rotate(-30deg); }
-.crea.forme-8 b::after { right: -10%; transform: rotate(30deg); }
-.crea.forme-9 b::before { content: ""; top: -20%; left: 14%; width: 72%; height: 30%; background: #FFD447; clip-path: polygon(0 100%, 0 30%, 20% 70%, 35% 0, 50% 60%, 65% 0, 80% 70%, 100% 30%, 100% 100%); }
+.crea.corps-8 i { opacity: .9; border-radius: 50% 50% 30% 30% / 62% 62% 38% 38%; box-shadow: 0 6px 14px color-mix(in srgb, var(--c) 45%, transparent); }
+.crea .o8::before, .crea .o8::after { content: ""; top: 52%; width: 22%; height: 18%; border-radius: 50%; background: var(--c); opacity: .85; }
+.crea .o8::before { left: -10%; transform: rotate(-30deg); }
+.crea .o8::after { right: -10%; transform: rotate(30deg); }
+.crea .o9::before { content: ""; top: -20%; left: 14%; width: 72%; height: 30%; background: #FFD447; clip-path: polygon(0 100%, 0 30%, 20% 70%, 35% 0, 50% 60%, 65% 0, 80% 70%, 100% 30%, 100% 100%); }
 .crea.epique { box-shadow: inset 0 0 0 2px #B04CFF, 0 0 14px color-mix(in srgb, #B04CFF 55%, transparent); }
 .pill.epique { background: #B04CFF; color: #fff; }
 /* La promenade : voleter, tomber du + et atterrir */
@@ -662,3 +673,13 @@ dialog .choix-couleur .nuances { height: 200px; }
 /* Pas encore : une tâche qui revient avant son jour, un créneau à venir dans la relecture (V1.10.22) */
 li.pas-encore .chk { opacity: .35; }
 li.pas-encore .txt b { color: var(--ink-2); }
+/* 2.0.6 : la visite guidée. La fenêtre couvre l'écran sans fond ; un trou éclaire le vrai bouton, la bulle se place à côté. */
+dialog.visite { margin: 0; width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border-radius: 0; background: transparent; overflow: hidden; animation: none; }
+dialog.visite::backdrop { background: transparent; animation: none; }
+.visite-trou { position: fixed; border-radius: 16px; box-shadow: 0 0 0 200vmax rgb(0 0 0 / .6); pointer-events: none; outline: 2px solid var(--accent, #FF9B3D); }
+dialog.visite form.visite-bulle { position: fixed; z-index: 1; left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); margin: 0 auto; max-width: 420px; gap: 8px;
+  background: var(--surface); color: var(--ink); border-radius: 18px; padding: 16px; box-shadow: 0 10px 30px rgb(0 0 0 / .35); animation: fondu .25s ease-out; }
+dialog.visite .visite-bulle h2 { margin: 0; }
+dialog.visite .visite-bulle p { margin: 0; }
+dialog.visite .visite-bulle .rangee { align-items: center; }
+dialog.visite .visite-bulle .rangee .aide { margin-right: auto; }

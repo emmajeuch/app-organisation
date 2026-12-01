@@ -1,6 +1,6 @@
 // Fonctions pures de l'app (sans page) : dates, créneaux, sauvegarde. Vérifiées par test.mjs.
 
-export const VERSION = '2.0.5';
+export const VERSION = '2.0.6';
 export const uid = () => Math.random().toString(36).slice(2, 10);
 const pad = n => String(n).padStart(2, '0');
 
@@ -369,7 +369,7 @@ const SLOT = { id: ID, groupe: ID, j: ENTRE(0, 6), s: ENTRE(0, 26), e: ENTRE(0, 
 const SCHEMA = {
   version: UN_DE(1), debut: DATE, coursACocher: v => v === null ? null : DATE(v), plage: [ENTRE(0, 26)], typeDefaut: ID,
   recurrents: [{ id: ID, titre: TXT, cat: ID, s: ENTRE(0, 26), e: ENTRE(0, 26), jours: [ENTRE(0, 6)], salle: TXT, affaires: TXT, club: BOOL, origine: ID, exemple: BOOL, avant: ENTRE(0, 180), apres: ENTRE(0, 180) }], dernierExport: TXT, repos: ENTRE(5, 600), club: TXT,
-  bonusXp: ENTRE(0, 1e7), son: BOOL, theme: ID, niveauVu: ENTRE(1, 1000), xpGarde: ENTRE(0, 1e7), joursBonus: [DATE], couleurs: { fond: HEX, accent: HEX }, tutoVu: BOOL, tutoVersion: ENTRE(1, 100), cgu: ENTRE(0, 100), taux: ENTRE(0, 1000),
+  bonusXp: ENTRE(0, 1e7), son: BOOL, theme: ID, niveauVu: ENTRE(1, 1000), tirageDepuis: ENTRE(1, 1000), xpGarde: ENTRE(0, 1e7), joursBonus: [DATE], couleurs: { fond: HEX, accent: HEX }, tutoVu: BOOL, tutoVersion: ENTRE(1, 100), cgu: ENTRE(0, 100), taux: ENTRE(0, 1000),
   cats: [{ id: ID, nom: TXT, couleur: TXT }],
   types: [{ id: ID, nom: TXT, exemple: BOOL, slots: [SLOT] }],
   semaines: { '*': { type: ID, slots: [SLOT] } },
@@ -601,6 +601,8 @@ export function migrer(o) {
   // V1.10.34 : les cours se cochent à partir de demain ; jusque-là, ils restaient validés tout seuls. Posé une seule fois,
   // et seulement si l'app a déjà servi (un nouvel utilisateur coche ses cours dès le départ).
   if (!('coursACocher' in o)) o.coursACocher = debutDe(o) ? isoJour(ajouterJours(momentLogique(new Date()).date, 1)) : null;
+  // 2.0.6 : un tirage tous les 2 niveaux à partir du niveau où l'on est (choix d'Emma du 1/12 : pas de rattrapage des niveaux passés).
+  if (o.tirageDepuis == null) { let n = o.niveauVu; try { n ||= stats(o, new Date()).niveau.n; } catch { n ||= 1; } o.tirageDepuis = n; }
   return o;
 }
 
@@ -826,7 +828,6 @@ export function stats(data, auj) {
   };
 }
 
-// Tirages gagnés et pas encore ouverts : celui de bienvenue, puis un tous les 5 niveaux.
 export const SUCCES = [
   ['Première journée validée', 'joursValides', 1], ['7 jours d’affilée', 'record', 7], ['30 jours d’affilée', 'record', 30],
   ['Première semaine complète', 'semainesCompletes', 1], ['10 séances de sport', 'seances', 10], ['50 séances de sport', 'seances', 50],
@@ -837,15 +838,16 @@ export const SUCCES = [
 export const succesObtenus = st => SUCCES.filter(([, k, c]) => st[k] >= c).map(([nom]) => nom);
 // 2.0.4 (avis d'un testeur) : le prochain niveau à tirage et l'XP qu'il manque pour y arriver, montrés dans Profil.
 export function prochainTirage(st) {
-  const n = (Math.floor(st.niveau.n / 5) + 1) * 5;
+  const n = (Math.floor(st.niveau.n / 2) + 1) * 2;
   return { niveau: n, xp: seuil(n) - st.total };
 }
-// V1.10.21 : un tirage tous les 5 niveaux (5, 10, 15…), plus le tirage de bienvenue tant que la collection est vide.
-// Les tirages déjà ouverts pour d'autres raisons (tâches, semaines, succès, séances) restent dans la collection.
+// Tirages gagnés et pas encore ouverts : celui de bienvenue tant que la collection est vide, puis un par niveau pair (2.0.6,
+// avis des testeurs) au-dessus de tirageDepuis. Jusqu'à tirageDepuis vaut l'ancienne règle (un tous les 5 niveaux, V1.10.21) :
+// un tirage gagné avant 2.0.6 et pas encore ouvert reste à ouvrir. Les tirages ouverts pour d'autres raisons restent dans la collection.
 export function droitsTirage(data, st) {
-  const d = [];
+  const d = [], depuis = data.tirageDepuis ?? st.niveau.n;
   if (!data.collection.length) d.push('bienvenue');
-  for (let n = 5; n <= st.niveau.n; n += 5) d.push(`niveau:${n}`);
+  for (let n = 2; n <= st.niveau.n; n++) if (n > depuis ? n % 2 === 0 : n % 5 === 0) d.push(`niveau:${n}`);
   return d.filter(k => !data.tirages.includes(k));
 }
 // Les créatures dans l'ordre de la collection : communes, puis rares, épiques et légendaires.
@@ -869,6 +871,35 @@ export const CREATURES = [
   ['draconet', 'Draconet', '#8E44AD', 4, 'epique'], ['astro', 'Astro', '#3B4BD8', 6, 'epique'], ['vortex', 'Vortex', '#00B3A4', 9, 'epique'], ['sylphe', 'Sylphe', '#7BE0B5', 7, 'epique'],
   ['phenix', 'Phénix', '#FF6A3D', 7, 'legendaire'], ['comete', 'Comète', '#FFD166', 9, 'legendaire'],
 ].map(([id, nom, couleur, forme, rarete]) => ({ id, nom, couleur, forme, rarete }));
+
+// 2.0.6 (avis des testeurs) : chaque créature a 4 formes, une par stade du compagnon (1, 5, 10 et 20 journées validées).
+// Forme 1 : son dessin de la collection. 2 : un motif sur le corps. 3 : un autre corps et un ornement de plus (cornes, oreilles,
+// antennes, ailes ou bras ; sur le côté si elle en avait un en haut, et inversement). 4 : une coiffe et un halo.
+// Le choix dépend de sa place dans CREATURES : chaque créature a sa propre suite.
+const CORPS = [0, 1, 2, 3, 8], ORNES = [4, 5, 6, 7, 8], HAUT = [4, 5, 6], COTE = [7, 8];
+export function evolution(c, stade) {
+  const k = CREATURES.findIndex(x => x.id === c.id), s = Math.min(4, Math.max(1, stade || 1));
+  const corps = c.forme <= 3 || c.forme === 8 ? c.forme : 0, orne = c.forme >= 4 ? c.forme : 0;
+  if (s === 1) return { corps, orne, orne2: 0, motif: 0, coiffe: 0 };
+  const motif = 1 + k % 4;
+  if (s === 2) return { corps, orne, orne2: 0, motif, coiffe: 0 };
+  const corps3 = CORPS.filter(x => x !== corps)[Math.floor(k / 4) % 4];
+  const [o, o2] = orne ? [orne, COTE.includes(orne) ? HAUT[k % 3] : COTE[k % 2]] : [ORNES[k * 3 % 5], 0];
+  if (s === 3) return { corps: corps3, orne: o, orne2: o2, motif, coiffe: 0 };
+  const coiffes = o === 9 ? [2] : [1, 2, 3, 4];   // sur une couronne, seulement un halo
+  return { corps: corps3, orne: o, orne2: o2, motif, coiffe: coiffes[Math.floor(k / 2) % coiffes.length] };
+}
+
+// 2.0.6 : les étapes de la visite guidée (app.js) : [élément montré, titre, texte]. Un élément absent ou caché est sauté.
+export const VISITE = [
+  ['.tab[data-v="aujourdhui"]', 'Aujourd’hui', 'Ta journée heure par heure. Après chaque créneau, valide-le : ta journée compte et tu gagnes de l’XP.'],
+  ['.tab[data-v="semaine"]', 'Semaine', 'Ta semaine en grille. Touche une case vide pour ajouter un créneau, appui long sur un créneau pour le déplacer. « Modifier » règle ce qui revient chaque semaine.'],
+  ['.fab', 'Le bouton +', 'Pour ajouter un créneau, une tâche ou une habitude.'],
+  ['.tab[data-v="notes"]', 'Notes', 'Tes tâches, tes habitudes, tes objectifs, tes listes et tes notes.'],
+  ['.tab[data-v="sport"]', 'Sport', 'La fiche des règles de ton sport, tes séances et tes compétitions.'],
+  ['.tab[data-v="profil"]', 'Profil', 'Ton niveau, ta série, tes tirages et ta collection de créatures. La roue en haut ouvre les réglages et l’aide.'],
+  ['#balade .compagnon', 'Ton compagnon', 'Il change de forme avec tes journées validées. Touche-le deux fois pour lui parler.'],
+];
 
 // Légendaire 4 %, épique 10 %, rare 25 %, commune 61 % ; une créature pas encore possédée si possible.
 export function tirer(possedes, rand = Math.random) {
@@ -1136,7 +1167,7 @@ const AIDE = [
   [['type', 'types', 'revient', 'reviennent', 'recurrent', 'categories'], 'Semaine › Modifier : ce qui revient chaque semaine, jour par jour. « Régler par catégories » remplit le sommeil, les repas, les cours et le sport en quelques questions.'],
   [['creneau', 'creneaux', 'grille', 'modifier', 'deplacer', 'supprimer', 'semaine'], 'Touche une case vide pour ajouter un créneau, touche un créneau pour le changer ce jour-là seulement. Appui long puis glisse : au milieu pour le déplacer, sur son haut ou son bas pour changer l’heure.'],
   [['tache', 'taches', 'habitude', 'habitudes', 'objectif', 'objectifs', 'liste', 'listes', 'note', 'notes'], 'Tout est dans Notes : tâches, habitudes, objectifs, listes et notes. Chaque rubrique a son propre +, et une liste se partage avec son bouton Partager.'],
-  [['xp', 'niveau', 'niveaux', 'tirage', 'tirages', 'creature', 'creatures', 'collection', 'compagnon'], 'Chaque chose faite rapporte de l’XP. Tous les 5 niveaux, un tirage te donne une créature. Choisis-en une comme compagnon dans Profil : elle grandit avec tes journées validées.'],
+  [['xp', 'niveau', 'niveaux', 'tirage', 'tirages', 'creature', 'creatures', 'collection', 'compagnon'], 'Chaque chose faite rapporte de l’XP. Tous les 2 niveaux, un tirage te donne une créature. Choisis-en une comme compagnon dans Profil : elle prend 4 formes, à 1, 5, 10 et 20 journées validées.'],
   [['compte', 'sauvegarde', 'sauvegarder', 'donnees', 'passe', 'telephone'], 'Tes données restent sur ton téléphone. Avec un compte, une copie chiffrée part toute seule : Profil › ⚙ › Compte et sauvegarde. Ne supprime pas l’icône, ça peut tout effacer.'],
   [['rappel', 'rappels', 'notification', 'notifications'], 'Les rappels s’activent dans Profil › ⚙ › Notifications, en ouvrant l’app depuis son icône. Seules les heures partent vers le serveur, jamais ce que tu as écrit.'],
   [['installer', 'installation', 'icone', 'accueil'], 'Dans Safari : bouton Partager › Sur l’écran d’accueil › Ajouter. Puis ouvre l’app par son icône.'],
