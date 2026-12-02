@@ -1,5 +1,6 @@
 // L'app : affichage, gestes et enregistrement. La logique pure est dans logique.js.
 import * as L from './logique.js';
+import { dessin } from './dessins.js';
 
 // Dans le cadre d'un autre site, l'app refuse de s'afficher (protection contre le « clickjacking »).
 if (window.top !== window.self) {
@@ -1497,8 +1498,8 @@ const SOURCES = { creneaux: ['Créneaux', '#35C6DF'], taches: ['Tâches', '#EC4A
   habitudes: ['Habitudes', '#FF8AC1'], objectifs: ['Objectifs', '#6766F0'], bonus: ['Journées et bilans', '#FFD447'] };
 const RARETE = { commune: 'Commune', rare: 'Rare', epique: 'Épique', legendaire: 'Légendaire' };
 const slug = t => String(t || '').toLowerCase().normalize('NFD').replace(/[^a-z]+/g, '-');
-// 2.0.6 : stade = la forme montrée (1 à 4, voir evolution dans logique.js). 2.0.7 : la collection montre chaque créature à son stade.
-const creaHtml = (c, sport, stade = 1) => { const e = L.evolution(c, stade); return `<div class="crea corps-${e.corps} yeux-${e.yeux} motif-${e.motif} coiffe-${e.coiffe} evo-${Math.max(1, stade)} ${c.rarete}${sport ? ` acc acc-${slug(sport)}` : ''}" style="--c:${c.couleur}"${sport ? ` title="Version ${esc(sport)}"` : ''}><b class="o${e.orne}"></b><u class="o${e.orne2}"></u><i></i></div>`; };
+// 2.0.8 (Emma) : chaque créature est dessinée en SVG à chacun de ses 4 stades, d'après son caractère (dessins.js).
+const creaHtml = (c, sport, stade = 1) => `<div class="crea evo-${Math.max(1, stade)} ${c.rarete}${sport ? ` acc acc-${slug(sport)}` : ''}" style="--c:${c.couleur}"${sport ? ` title="Version ${esc(sport)}"` : ''}>${dessin(c.id, stade)}</div>`;
 const flamme = allumee => `<svg class="flamme${allumee ? '' : ' eteinte'}" viewBox="0 0 24 24" aria-hidden="true"><path class="f-ext" d="M12 1.8c.7 2.9 2.6 4.6 4.3 6.5 1.9 2.1 3.7 4.2 3.7 7.4 0 4.3-3.5 7-8 7s-8-2.7-8-7c0-2.8 1.3-4.9 2.9-6.4.3 1.5 1.2 2.6 2.4 3-.5-3.9.8-7.5 2.7-10.5z"/><path class="f-int" d="M12.2 11.2c.4 1.6 1.5 2.6 2.4 3.6 1 1.1 1.6 2 1.6 3.4 0 2.2-1.8 3.5-4.2 3.5S7.8 20.4 7.8 18.2c0-1.6.8-2.8 1.9-3.6.1.9.6 1.5 1.3 1.7-.2-1.9.3-3.6 1.2-5.1z"/></svg>`;
 
 // Le bilan est dû le dimanche dès 16 h, et encore le lundi et le mardi pour la semaine passée.

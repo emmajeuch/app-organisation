@@ -296,13 +296,6 @@ select.choix { height: 40px; border: 0; border-radius: 10px; padding: 0 10px; ba
 .fig { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11.5px; text-align: center; min-width: 0; }
 .fig span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crea { width: 100%; aspect-ratio: 1; max-width: 100%; border-radius: 16px; background: color-mix(in srgb, var(--c) 22%, var(--surface)); display: grid; place-items: center; }
-.crea i { position: relative; width: 58%; aspect-ratio: 1; background: var(--c); border-radius: 50% 50% 44% 44% / 60% 60% 40% 40%; }
-.crea.corps-1 i { border-radius: 42% 58% 50% 50% / 50% 50% 50% 50%; width: 62%; aspect-ratio: 1.15; }
-.crea.corps-2 i { border-radius: 50% 50% 20% 20% / 70% 70% 30% 30%; }
-.crea.corps-3 i { border-radius: 30%; width: 54%; }
-.crea i::before, .crea i::after { content: ""; position: absolute; top: 36%; width: 17%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff 0 24%, #15171C 26%); }
-.crea i::before { left: 25%; }
-.crea i::after { right: 25%; }
 .crea.rare { box-shadow: inset 0 0 0 2px var(--c); }
 .crea.legendaire { box-shadow: inset 0 0 0 2px #D9A520, 0 0 14px color-mix(in srgb, #D9A520 55%, transparent); }
 .crea.lock { background: transparent; border: 1.5px dashed var(--line); font-family: var(--f-num); font-size: 22px; color: var(--ink-2); }
@@ -372,23 +365,10 @@ textarea.copie { width: 100%; min-height: 160px; border: 0; border-radius: 12px;
 .compagnon { width: 96px; flex-shrink: 0; display: grid; place-items: center; }
 .compagnon-carte.petit .compagnon { width: 56px; }
 .compagnon .crea { width: var(--taille); transition: width .4s; }
-/* 2.0.6 : 4 formes par créature (evolution, logique.js). Motif sur le corps (ventre, taches, marques, joues), coiffe et halo. */
 .crea { --fonce: color-mix(in srgb, var(--c) 58%, #000); }
-.crea.motif-1 i { background-image: radial-gradient(ellipse 40% 34% at 50% 78%, color-mix(in srgb, var(--c) 30%, #fff) 97%, transparent); }
-.crea.motif-2 i { background-image: radial-gradient(circle at 20% 72%, var(--fonce) 0 12%, transparent 13%), radial-gradient(circle at 80% 70%, var(--fonce) 0 10%, transparent 11%), radial-gradient(circle at 56% 92%, var(--fonce) 0 9%, transparent 10%), radial-gradient(circle at 50% 12%, var(--fonce) 0 9%, transparent 10%); }
-.crea.motif-3 i { background-image: linear-gradient(var(--fonce), var(--fonce)), linear-gradient(var(--fonce), var(--fonce)), linear-gradient(var(--fonce), var(--fonce));
-  background-size: 12% 28%, 10% 20%, 10% 20%; background-position: 50% 2%, 28% 10%, 72% 10%; background-repeat: no-repeat; }
-.crea.motif-4 i { background-image: linear-gradient(transparent 60%, var(--fonce) 60%); }
-.crea.evo-4 i { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 40%, transparent), 0 0 18px color-mix(in srgb, var(--c) 75%, transparent); }
-.crea[class*="coiffe-"]::before { content: none; position: absolute; left: 50%; transform: translateX(-50%); z-index: 2; pointer-events: none; }
-.crea.coiffe-1::before { content: ""; top: 2%; width: 26%; aspect-ratio: 1; background: #FFD447; clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
-.crea.coiffe-2::before { content: ""; top: 4%; width: 46%; height: 11%; border-radius: 50%; border: 3px solid #FFE48A; box-shadow: 0 0 8px #FFE48A; }
-.crea.coiffe-3::before { content: ""; top: 1%; width: 24%; height: 24%; background: linear-gradient(#FFD447, #FF6A3D); clip-path: polygon(50% 0, 70% 34%, 64% 10%, 92% 50%, 82% 100%, 18% 100%, 8% 50%, 36% 10%, 30% 34%); }
-.crea.coiffe-4::before { content: ""; top: 0; width: 40%; height: 18%; background: #D9A520; clip-path: polygon(0 100%, 0 20%, 25% 60%, 50% 0, 75% 60%, 100% 20%, 100% 100%); }
 /* Les formes pas encore atteintes : en silhouette. */
 .evos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; }
 .evos .fig small { color: var(--ink-2); }
-.evos .cachee .crea > *, .evos .cachee .crea::before { filter: brightness(0); opacity: .3; }
 
 /* V1.8 : Aujourd'hui en forme d'emploi du temps */
 .jour-edt { --row: 19px; }
@@ -426,7 +406,6 @@ details.groupe summary .txt small { font-weight: 500; }
 @keyframes allumage { 0% { transform: scale(.5); } 55% { transform: scale(1.35) rotate(-8deg); } 80% { transform: scale(.95) rotate(3deg); } }
 .compagnon .crea { animation: respire 3.2s ease-in-out infinite; transform-origin: 50% 100%; }
 @keyframes respire { 0%, 100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-9%) scale(1.07, .93); } }
-.crea i::before, .crea i::after { animation: cligne 5s infinite; }
 @keyframes cligne { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
 button, .chip, .btn, [role="button"] { transition: transform .12s ease, background-color .2s; }
 button:active, .chip:active, [role="button"]:active { transform: scale(.95); }
@@ -491,7 +470,6 @@ button:active, .chip:active, [role="button"]:active { transform: scale(.95); }
 .balade.courir .pas { animation: pas .16s ease-in-out infinite alternate; }
 .balade.sauter .pas { animation: saut .6s cubic-bezier(.3, 0, .4, 1) infinite; }
 .balade.dormir .pas { animation: dodo 2.4s ease-in-out infinite; }
-.balade.dormir .crea i::before, .balade.dormir .crea i::after { transform: scaleY(.12); animation: none; }
 .balade.bailler .pas { animation: baille 2s ease-in-out infinite; }
 .balade.manger .pas { animation: mache .28s ease-in-out infinite alternate; }
 .balade.ecrire .pas { animation: ecrit .35s ease-in-out infinite alternate; }
@@ -638,30 +616,7 @@ dialog .choix-couleur .nuances { height: 200px; }
 .niveau-compagnon { margin-bottom: -26px; position: relative; z-index: 1; animation: fete-arrive .8s cubic-bezier(.3, 1.6, .5, 1), fete-bonds .7s ease-in-out .8s infinite; }
 .niveau-compagnon .compagnon { width: 96px; }
 
-/* V1.10.18 : de nouveaux dessins. <b> porte ce qui dépasse du corps : cornes, oreilles, antennes, ailes, bras, couronne. */
 .crea { position: relative; }
-.crea i { z-index: 1; }
-.crea b, .crea u { position: absolute; left: 50%; top: 50%; width: 58%; aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none; }
-.crea b::before, .crea b::after, .crea u::before, .crea u::after { content: none; position: absolute; }
-.crea .o4::before, .crea .o4::after { content: ""; top: -16%; width: 20%; height: 30%; background: #F3E9D2; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.crea .o4::before { left: 18%; transform: rotate(-18deg); }
-.crea .o4::after { right: 18%; transform: rotate(18deg); }
-.crea .o5::before, .crea .o5::after { content: ""; top: -14%; width: 26%; height: 30%; background: color-mix(in srgb, var(--c) 80%, #000); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.crea .o5::before { left: 8%; transform: rotate(-14deg); }
-.crea .o5::after { right: 8%; transform: rotate(14deg); }
-.crea .o6::before, .crea .o6::after { content: ""; top: -30%; width: 16%; height: 38%;
-  background: radial-gradient(circle at 50% 16%, color-mix(in srgb, var(--c) 60%, #fff) 0 22%, transparent 24%), linear-gradient(to right, transparent 44%, #15171C 44% 56%, transparent 56%) 0 30% / 100% 70% no-repeat; }
-.crea .o6::before { left: 20%; transform: rotate(-12deg); }
-.crea .o6::after { right: 20%; transform: rotate(12deg); }
-.crea .o7::before, .crea .o7::after { content: ""; top: 6%; width: 48%; height: 58%; background: color-mix(in srgb, var(--c) 50%, #fff); opacity: .9; animation: aile .5s ease-in-out infinite alternate; }
-.crea .o7::before { left: -36%; border-radius: 80% 20% 60% 40%; transform-origin: 100% 50%; }
-.crea .o7::after { right: -36%; border-radius: 20% 80% 40% 60%; transform-origin: 0 50%; }
-@keyframes aile { from { transform: rotate(-10deg) scaleY(1); } to { transform: rotate(10deg) scaleY(.8); } }
-.crea.corps-8 i { opacity: .9; border-radius: 50% 50% 30% 30% / 62% 62% 38% 38%; box-shadow: 0 6px 14px color-mix(in srgb, var(--c) 45%, transparent); }
-.crea .o8::before, .crea .o8::after { content: ""; top: 52%; width: 22%; height: 18%; border-radius: 50%; background: var(--c); opacity: .85; }
-.crea .o8::before { left: -10%; transform: rotate(-30deg); }
-.crea .o8::after { right: -10%; transform: rotate(30deg); }
-.crea .o9::before { content: ""; top: -20%; left: 14%; width: 72%; height: 30%; background: #FFD447; clip-path: polygon(0 100%, 0 30%, 20% 70%, 35% 0, 50% 60%, 65% 0, 80% 70%, 100% 30%, 100% 100%); }
 .crea.epique { box-shadow: inset 0 0 0 2px #B04CFF, 0 0 14px color-mix(in srgb, #B04CFF 55%, transparent); }
 .pill.epique { background: #B04CFF; color: #fff; }
 /* La promenade : voleter, tomber du + et atterrir */
@@ -683,11 +638,23 @@ dialog.visite .visite-bulle h2 { margin: 0; }
 dialog.visite .visite-bulle p { margin: 0; }
 dialog.visite .visite-bulle .rangee { align-items: center; }
 dialog.visite .visite-bulle .rangee .aide { margin-right: auto; }
-/* 2.0.7 : quatre sortes d'yeux, pour que deux créatures ne se ressemblent jamais (couleur mise à part). */
-.crea.yeux-1 i::before, .crea.yeux-1 i::after { top: 30%; width: 23%; background: radial-gradient(circle at 35% 32%, #fff 0 26%, #15171C 28%); }
-.crea.yeux-1 i::before { left: 21%; }
-.crea.yeux-1 i::after { right: 21%; }
-.crea.yeux-2 i::before, .crea.yeux-2 i::after { top: 38%; width: 18%; aspect-ratio: 2; background: none; border: 2.5px solid #15171C; border-bottom: 0; border-radius: 100px 100px 0 0; box-sizing: border-box; }
-.crea.yeux-3 i::before, .crea.yeux-3 i::after { top: 36%; width: 16%; aspect-ratio: .7; border-radius: 50%; background: radial-gradient(circle at 50% 58%, #15171C 0 22%, var(--fonce) 24% 46%, #fff 48%); }
-.crea.yeux-3 i::before { left: 22%; }
-.crea.yeux-3 i::after { right: 22%; }
+/* 2.0.8 : les créatures dessinées en SVG (dessins.js), une par stade. */
+.crea .dessin { width: 92%; height: 92%; overflow: visible; }
+.dessin .corps, .dessin .c { fill: var(--c); stroke: var(--fonce); stroke-width: 2; stroke-linejoin: round; }
+.dessin .fo { fill: var(--fonce); }
+.dessin .cl { fill: color-mix(in srgb, var(--c) 45%, #fff); }
+.dessin .n { fill: #2A2230; }
+.dessin .bl { fill: #fff; }
+.dessin .rose { fill: #FF7FA8; opacity: .7; }
+.dessin .t, .dessin .tf, .dessin .tb { fill: none; stroke: #2A2230; stroke-linecap: round; stroke-linejoin: round; }
+.dessin .tb { stroke: #fff; }
+.dessin .tf { stroke: var(--fonce); }
+.dessin .ombre { fill: #000; opacity: .14; }
+.dessin .zz { fill: color-mix(in srgb, var(--c) 40%, #fff); font-family: var(--f-num, sans-serif); }
+.dessin .yeux { transform-box: fill-box; transform-origin: center; animation: cligne 5s infinite; }
+.dessin .aile { transform-box: fill-box; transform-origin: 100% 60%; animation: battre .6s ease-in-out infinite alternate; }
+.dessin .aile.droite { transform-origin: 0 60%; animation-direction: alternate-reverse; }
+@keyframes battre { from { transform: scaleX(1); } to { transform: scaleX(.82); } }
+.balade.dormir .dessin .yeux { transform: scaleY(.12); animation: none; }
+.evos .cachee .dessin { filter: brightness(0); opacity: .3; }
+@media (prefers-reduced-motion: reduce) { .dessin .yeux, .dessin .aile { animation: none; } }

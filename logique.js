@@ -1,6 +1,6 @@
 // Fonctions pures de l'app (sans page) : dates, créneaux, sauvegarde. Vérifiées par test.mjs.
 
-export const VERSION = '2.0.7';
+export const VERSION = '2.0.8';
 export const uid = () => Math.random().toString(36).slice(2, 10);
 const pad = n => String(n).padStart(2, '0');
 
@@ -880,34 +880,7 @@ export const CREATURES = [
   ['phenix', 'Phénix', '#FF6A3D', 7, 'legendaire'], ['comete', 'Comète', '#FFD166', 9, 'legendaire'],
 ].map(([id, nom, couleur, forme, rarete]) => ({ id, nom, couleur, forme, rarete }));
 
-// 2.0.6 (avis des testeurs) : chaque créature a 4 formes, une par stade (1, 5, 10 et 20 journées validées avec elle).
-// Forme 1 : son dessin de base. 2 : un motif sur le corps (ventre, taches, marques ou deux tons). 3 : un autre corps et un
-// ornement de plus (sur le côté si le premier est en haut, et inversement). 4 : une coiffe (étoile, halo, flamme, couronne) et un halo.
-// 2.0.7 (Emma, 2/12) : les 128 dessins sont tous différents, couleur mise à part. Les yeux (4 sortes) distinguent les créatures
-// de même forme ; la forme 3 prend le premier corps et les premiers ornements qu'aucune autre créature n'a déjà.
-const CORPS = [0, 1, 2, 3, 8], HAUT = [4, 5, 6], COTE = [7, 8];
-export const cleDessin = e => [e.corps, e.orne, e.orne2, e.motif, e.coiffe, e.yeux].join();
-const tourner = (t, k) => t.map((_, i) => t[(i + k) % t.length]);
-const EVOS = (() => {
-  const vus = new Set(), parForme = {}, r = {};
-  CREATURES.forEach((c, k) => {
-    const corps = c.forme <= 3 || c.forme === 8 ? c.forme : 0, orne = c.forme >= 4 ? c.forme : 0;
-    const yeux = parForme[c.forme] = (parForme[c.forme] ?? -1) + 1;
-    const e1 = { corps, orne, orne2: 0, motif: 0, coiffe: 0, yeux }, e2 = { ...e1, motif: 1 + k % 4 };
-    let e3 = null;
-    for (const corps3 of tourner(CORPS.filter(x => x !== corps), Math.floor(k / 4)))
-      for (const o of orne ? [orne] : tourner([...HAUT, ...COTE], k))
-        for (const o2 of tourner(COTE.includes(o) ? HAUT : COTE, k)) {
-          const e = { ...e2, corps: corps3, orne: o, orne2: o2 };
-          if (!e3 && !vus.has(cleDessin(e))) e3 = e;
-        }
-    vus.add(cleDessin(e3));
-    const coiffes = e3.orne === 9 ? [2] : [1, 2, 3, 4];   // sur une couronne, seulement un halo
-    r[c.id] = [e1, e2, e3, { ...e3, coiffe: coiffes[Math.floor(k / 2) % coiffes.length] }];
-  });
-  return r;
-})();
-export const evolution = (c, stade) => EVOS[c.id][Math.min(4, Math.max(1, stade || 1)) - 1];
+// Les dessins des créatures, un par stade : dessins.js (2.0.8).
 
 // 2.0.6 : les étapes de la visite guidée (app.js) : [élément montré, titre, texte]. Un élément absent ou caché est sauté.
 export const VISITE = [

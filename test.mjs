@@ -899,25 +899,17 @@ assert.ok(L.habitudeDuJour({ horaires: [] }, 4));
   assert.deepEqual([lu.profil.sportsInfos[0].fiche, lu.profil.sportsInfos[0].ficheSource, lu.profil.sportsInfos[0].ficheEnvoyee, lu.profil.sportsInfos[1].ficheEnvoyee], ['Règles', 'FFE 2026', true, undefined]);
 }
 
-// 2.0.6 : 4 formes différentes par créature ; la forme 1 est son dessin de la collection, le stade 0 la montre aussi.
+// 2.0.8 (Emma) : chaque créature a un dessin par stade (1 à 4 ; 0 montre le bébé), et les 128 dessins sont tous différents.
 {
-  const cle = e => JSON.stringify(e), suites = new Set();
-  for (const c of L.CREATURES) {
-    const f = [1, 2, 3, 4].map(s => cle(L.evolution(c, s)));
-    assert.equal(new Set(f).size, 4, c.id);
-    assert.equal(f[0], cle(L.evolution(c, 0)));
-    const e1 = L.evolution(c, 1);
-    assert.equal(e1.corps === c.forme || e1.orne === c.forme, true, c.id);
-    const [e2, e3, e4] = [2, 3, 4].map(s => L.evolution(c, s));
-    assert.ok(e2.motif && e3.corps !== e1.corps && e4.coiffe, c.id);                 // motif, puis autre corps, puis coiffe
-    assert.ok(e3.orne && e3.orne2 && e3.orne !== e3.orne2 && (!e1.orne || e3.orne === e1.orne), c.id);   // stade 3 : deux ornements, dont le sien
-    assert.ok(L.evolution(c, 4).orne !== 9 || L.evolution(c, 4).coiffe === 2, c.id);   // sur une couronne, seulement un halo
-    suites.add(f.slice(1).join());
-  }
-  assert.ok(suites.size >= 24);   // des suites variées d'une créature à l'autre (la couleur les distingue aussi)
-  // 2.0.7 (Emma) : les 128 dessins (32 créatures × 4 formes) sont tous différents, sans compter la couleur.
-  const tous = L.CREATURES.flatMap(c => [1, 2, 3, 4].map(s => L.cleDessin(L.evolution(c, s))));
+  const D = await import('./dessins.js');
+  assert.deepEqual([...D.AVEC_DESSIN].sort(), L.CREATURES.map(c => c.id).sort());
+  const tous = L.CREATURES.flatMap(c => [1, 2, 3, 4].map(s => D.dessin(c.id, s)));
   assert.equal(new Set(tous).size, 128);
+  for (const c of L.CREATURES) {
+    assert.equal(D.dessin(c.id, 0), D.dessin(c.id, 1));
+    assert.ok(D.dessin(c.id, 1).startsWith('<svg class="dessin"') && !/undefined|NaN/.test(D.dessin(c.id, 4)), c.id);
+  }
+  assert.equal(D.dessin('inconnue', 2), null);
 }
 
 // 2.0.7 (Emma) : chaque créature a son propre stade, gagné avec les journées validées quand elle est le compagnon.
