@@ -114,7 +114,7 @@ assert.ok(!L.slotsExemple().some(x => /données|Finance|Algorithm|gestion|Anglai
 const plein = L.vide();
 Object.assign(plein, { typeDefaut: 't1', dernierExport: '2026-10-23T10:00:00.000Z', club: 'Basket', bonusXp: 50, theme: 'menthe', tutoVu: true, taux: 11.5,
   profil: { prenom: 'Léa', etudes: true, travail: false, sports: ['Basket'] }, modules: { sport: false }, usage: { '2026-10-26': { 'creneau-ajout': 2 } },
-  compagnon: { id: 'nuage', stade: 2 }, tirages: ['niveau:2'], collection: [{ id: 'nuage', date: '2026-10-21', raison: 'niveau:2', sport: 'Basket' }],
+  compagnon: { id: 'nuage', stade: 2 }, tirages: ['niveau:2'], collection: [{ id: 'nuage', date: '2026-10-21', raison: 'niveau:2', sport: 'Basket', stade: 2, jours: ['2026-10-28'] }],
   bilans: { '2026-10-19': { date: '2026-10-25', ailleurs: 1, ailleursNote: 'papier', comptent: 5, validees: '6/7', usage: { notes: 3 } } } });
 const sl = { id: 's1', j: 2, s: 8.5, e: 10, cat: 'cours', titre: 'TD', salle: 'B', affaires: 'cahier', notes: 'x', fait: true, src: 'm1', tache: 'k1', seance: 'q1', club: true, collegue: 'Sam' };
 plein.types.push({ id: 't1', nom: 'Cours', slots: [{ ...sl, id: 'm1', fait: undefined }].map(({ fait, ...x }) => x) });
@@ -195,7 +195,6 @@ const sim = n => { const x = L.vide(); for (let i = 0; i < n; i++) { const d = L
   (x.semaines[cle] ||= { slots: [] }).slots.push({ id: 'z' + i, j: L.jourSemaine(d), s: 8, e: 9, fait: true }); } return L.stats(x, new Date(2026, 11, 31)).joursValides; };
 assert.deepEqual([0, 1, 4, 5, 9, 10, 19, 20, 40].map(n => L.stadeCompagnon(sim(n))), [0, 1, 1, 2, 2, 3, 3, 4, 4]);
 assert.equal(L.prochainSeuil(sim(6)), 10);
-assert.equal(L.grandir({ id: 'nuage', stade: 3 }, sim(2)).stade, 3);
 // Stats : la semaine vaut la somme de ses jours, calculés un par un.
 const st7 = L.vide();
 st7.semaines['2026-10-19'] = { slots: [{ j: 2, s: 8, e: 10, cat: 'cours', fait: true }, { j: 3, s: 9, e: 12, cat: 'cours', fait: true }, { j: 4, s: 14, e: 15, cat: 'sport', fait: true }, { j: 4, s: 16, e: 17, cat: 'sport' }] };
@@ -911,12 +910,34 @@ assert.ok(L.habitudeDuJour({ horaires: [] }, 4));
     assert.equal(e1.corps === c.forme || e1.orne === c.forme, true, c.id);
     const [e2, e3, e4] = [2, 3, 4].map(s => L.evolution(c, s));
     assert.ok(e2.motif && e3.corps !== e1.corps && e4.coiffe, c.id);                 // motif, puis autre corps, puis coiffe
-    assert.equal((e3.orne ? 1 : 0) + (e3.orne2 ? 1 : 0), (e1.orne ? 1 : 0) + 1, c.id);   // un ornement de plus au stade 3
-    assert.ok(e3.orne !== e3.orne2, c.id);
+    assert.ok(e3.orne && e3.orne2 && e3.orne !== e3.orne2 && (!e1.orne || e3.orne === e1.orne), c.id);   // stade 3 : deux ornements, dont le sien
     assert.ok(L.evolution(c, 4).orne !== 9 || L.evolution(c, 4).coiffe === 2, c.id);   // sur une couronne, seulement un halo
     suites.add(f.slice(1).join());
   }
   assert.ok(suites.size >= 24);   // des suites variées d'une créature à l'autre (la couleur les distingue aussi)
+  // 2.0.7 (Emma) : les 128 dessins (32 créatures × 4 formes) sont tous différents, sans compter la couleur.
+  const tous = L.CREATURES.flatMap(c => [1, 2, 3, 4].map(s => L.cleDessin(L.evolution(c, s))));
+  assert.equal(new Set(tous).size, 128);
+}
+
+// 2.0.7 (Emma) : chaque créature a son propre stade, gagné avec les journées validées quand elle est le compagnon.
+{
+  const d = L.vide(), j = n => Array.from({ length: n }, (_, i) => L.isoJour(new Date(2026, 10, 1 + i)));
+  d.collection = [{ id: 'nuage', date: '2026-11-01', raison: 'bienvenue' }, { id: 'caillou', date: '2026-11-02', raison: 'niveau:2' }];
+  d.compagnon = { id: 'nuage', stade: 0 };
+  L.crediterJours(d, new Set(j(10)));
+  assert.deepEqual([L.stadeDe(d, 'nuage'), L.joursDe(d, 'nuage'), d.compagnon.stade], [3, 10, 3]);
+  d.compagnon = { id: 'caillou', stade: L.stadeDe(d, 'caillou') };      // on change de compagnon : il part de zéro
+  L.crediterJours(d, new Set(j(12)));                                     // seuls les 2 nouveaux jours comptent pour lui
+  assert.deepEqual([L.stadeDe(d, 'caillou'), L.joursDe(d, 'caillou'), L.stadeDe(d, 'nuage'), L.joursDe(d, 'nuage')], [1, 2, 3, 10]);
+  L.crediterJours(d, new Set(j(3)));                                      // un jour dévalidé ne fait rien baisser
+  assert.deepEqual([L.stadeDe(d, 'caillou'), L.stadeDe(d, 'nuage')], [1, 3]);
+  // Données d'avant 2.0.7 : le compagnon garde son stade et les journées passées ; les autres repartent de 0.
+  const a = L.vide(); a.collection = [{ id: 'nuage', date: '2026-11-01', raison: 'bienvenue' }, { id: 'caillou', date: '2026-11-02', raison: 'niveau:5' }];
+  a.compagnon = { id: 'caillou', stade: 4 };
+  const lu = L.validerImport(JSON.parse(JSON.stringify(a)));
+  assert.deepEqual([L.stadeDe(lu, 'caillou'), L.stadeDe(lu, 'nuage'), lu.collection.find(x => x.id === 'caillou').jours], [4, 0, []]);
+  assert.equal(L.validerImport(JSON.parse(JSON.stringify(lu))).collection.find(x => x.id === 'caillou').stade, 4);   // gardé à l'export
 }
 
 // 2.0.6 : la visite guidée montre de vrais éléments de la page (les onglets, le +), courte et avec un texte par étape.

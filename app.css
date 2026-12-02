@@ -683,3 +683,11 @@ dialog.visite .visite-bulle h2 { margin: 0; }
 dialog.visite .visite-bulle p { margin: 0; }
 dialog.visite .visite-bulle .rangee { align-items: center; }
 dialog.visite .visite-bulle .rangee .aide { margin-right: auto; }
+/* 2.0.7 : quatre sortes d'yeux, pour que deux créatures ne se ressemblent jamais (couleur mise à part). */
+.crea.yeux-1 i::before, .crea.yeux-1 i::after { top: 30%; width: 23%; background: radial-gradient(circle at 35% 32%, #fff 0 26%, #15171C 28%); }
+.crea.yeux-1 i::before { left: 21%; }
+.crea.yeux-1 i::after { right: 21%; }
+.crea.yeux-2 i::before, .crea.yeux-2 i::after { top: 38%; width: 18%; aspect-ratio: 2; background: none; border: 2.5px solid #15171C; border-bottom: 0; border-radius: 100px 100px 0 0; box-sizing: border-box; }
+.crea.yeux-3 i::before, .crea.yeux-3 i::after { top: 36%; width: 16%; aspect-ratio: .7; border-radius: 50%; background: radial-gradient(circle at 50% 58%, #15171C 0 22%, var(--fonce) 24% 46%, #fff 48%); }
+.crea.yeux-3 i::before { left: 22%; }
+.crea.yeux-3 i::after { right: 22%; }

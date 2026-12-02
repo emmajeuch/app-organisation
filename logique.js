@@ -1,6 +1,6 @@
 // Fonctions pures de l'app (sans page) : dates, créneaux, sauvegarde. Vérifiées par test.mjs.
 
-export const VERSION = '2.0.6';
+export const VERSION = '2.0.7';
 export const uid = () => Math.random().toString(36).slice(2, 10);
 const pad = n => String(n).padStart(2, '0');
 
@@ -384,7 +384,7 @@ const SCHEMA = {
   journal: [{ id: ID, date: DATE, seance: ID, nom: TXT, slot: ID, ressenti: ENTRE(1, 5), notes: TXT,
     series: [{ exo: ID, sets: [{ reps: NUM, sec: NUM, km: NUM, kg: NUM }] }] }],
   habitudes: [{ id: ID, nom: TXT, freq: v => v === 'jour' ? v : ENTRE(1, 6)(v), faits: [DATE], xpJours: [DATE], horaires: [{ j: ENTRE(0, 6), h: HEURE_OU_RIEN }], heure: ENTRE(0, 26), duree: ENTRE(.25, 4), jours: [ENTRE(0, 6)] }],
-  tirages: [TXT], collection: [{ id: ID, date: DATE, raison: TXT, sport: TXT }],
+  tirages: [TXT], collection: [{ id: ID, date: DATE, raison: TXT, sport: TXT, stade: ENTRE(0, 4), jours: [DATE] }],
   bilans: { '*': { date: DATE, ailleurs: ENTRE(0, 7), ailleursNote: TXT, comptent: ENTRE(0, 7), validees: TXT, usage: { '*': NUM } } },
   usage: { '*': { '*': NUM } }, modules: { '*': BOOL },
   profil: { prenom: TXT, etudes: BOOL, travail: BOOL, sports: [TXT], sportsInfos: [{ nom: TXT, club: TXT, role: TXT, mode: UN_DE('combat', 'artistique', 'les deux'), fiche: TXT, ficheSource: TXT, ficheEnvoyee: BOOL }] },
@@ -602,6 +602,14 @@ export function migrer(o) {
   // et seulement si l'app a déjà servi (un nouvel utilisateur coche ses cours dès le départ).
   if (!('coursACocher' in o)) o.coursACocher = debutDe(o) ? isoJour(ajouterJours(momentLogique(new Date()).date, 1)) : null;
   // 2.0.6 : un tirage tous les 2 niveaux à partir du niveau où l'on est (choix d'Emma du 1/12 : pas de rattrapage des niveaux passés).
+  // 2.0.7 : stade par créature. Le compagnon du moment garde son stade et toutes les journées validées jusqu'ici ;
+  // les autres créatures repartent du stade 0 (avant, le stade était commun à toutes).
+  const comp = o.compagnon?.id && o.collection.find(x => x.id === o.compagnon.id);
+  if (comp && !o.collection.some(x => Array.isArray(x.jours))) {
+    let j = []; try { j = [...joursValides(o)].sort(); } catch { }
+    comp.jours = j;
+    comp.stade = Math.max(o.compagnon.stade || 0, stadeCompagnon(j.length));
+  }
   if (o.tirageDepuis == null) { let n = o.niveauVu; try { n ||= stats(o, new Date()).niveau.n; } catch { n ||= 1; } o.tirageDepuis = n; }
   return o;
 }
@@ -872,23 +880,34 @@ export const CREATURES = [
   ['phenix', 'Phénix', '#FF6A3D', 7, 'legendaire'], ['comete', 'Comète', '#FFD166', 9, 'legendaire'],
 ].map(([id, nom, couleur, forme, rarete]) => ({ id, nom, couleur, forme, rarete }));
 
-// 2.0.6 (avis des testeurs) : chaque créature a 4 formes, une par stade du compagnon (1, 5, 10 et 20 journées validées).
-// Forme 1 : son dessin de la collection. 2 : un motif sur le corps. 3 : un autre corps et un ornement de plus (cornes, oreilles,
-// antennes, ailes ou bras ; sur le côté si elle en avait un en haut, et inversement). 4 : une coiffe et un halo.
-// Le choix dépend de sa place dans CREATURES : chaque créature a sa propre suite.
-const CORPS = [0, 1, 2, 3, 8], ORNES = [4, 5, 6, 7, 8], HAUT = [4, 5, 6], COTE = [7, 8];
-export function evolution(c, stade) {
-  const k = CREATURES.findIndex(x => x.id === c.id), s = Math.min(4, Math.max(1, stade || 1));
-  const corps = c.forme <= 3 || c.forme === 8 ? c.forme : 0, orne = c.forme >= 4 ? c.forme : 0;
-  if (s === 1) return { corps, orne, orne2: 0, motif: 0, coiffe: 0 };
-  const motif = 1 + k % 4;
-  if (s === 2) return { corps, orne, orne2: 0, motif, coiffe: 0 };
-  const corps3 = CORPS.filter(x => x !== corps)[Math.floor(k / 4) % 4];
-  const [o, o2] = orne ? [orne, COTE.includes(orne) ? HAUT[k % 3] : COTE[k % 2]] : [ORNES[k * 3 % 5], 0];
-  if (s === 3) return { corps: corps3, orne: o, orne2: o2, motif, coiffe: 0 };
-  const coiffes = o === 9 ? [2] : [1, 2, 3, 4];   // sur une couronne, seulement un halo
-  return { corps: corps3, orne: o, orne2: o2, motif, coiffe: coiffes[Math.floor(k / 2) % coiffes.length] };
-}
+// 2.0.6 (avis des testeurs) : chaque créature a 4 formes, une par stade (1, 5, 10 et 20 journées validées avec elle).
+// Forme 1 : son dessin de base. 2 : un motif sur le corps (ventre, taches, marques ou deux tons). 3 : un autre corps et un
+// ornement de plus (sur le côté si le premier est en haut, et inversement). 4 : une coiffe (étoile, halo, flamme, couronne) et un halo.
+// 2.0.7 (Emma, 2/12) : les 128 dessins sont tous différents, couleur mise à part. Les yeux (4 sortes) distinguent les créatures
+// de même forme ; la forme 3 prend le premier corps et les premiers ornements qu'aucune autre créature n'a déjà.
+const CORPS = [0, 1, 2, 3, 8], HAUT = [4, 5, 6], COTE = [7, 8];
+export const cleDessin = e => [e.corps, e.orne, e.orne2, e.motif, e.coiffe, e.yeux].join();
+const tourner = (t, k) => t.map((_, i) => t[(i + k) % t.length]);
+const EVOS = (() => {
+  const vus = new Set(), parForme = {}, r = {};
+  CREATURES.forEach((c, k) => {
+    const corps = c.forme <= 3 || c.forme === 8 ? c.forme : 0, orne = c.forme >= 4 ? c.forme : 0;
+    const yeux = parForme[c.forme] = (parForme[c.forme] ?? -1) + 1;
+    const e1 = { corps, orne, orne2: 0, motif: 0, coiffe: 0, yeux }, e2 = { ...e1, motif: 1 + k % 4 };
+    let e3 = null;
+    for (const corps3 of tourner(CORPS.filter(x => x !== corps), Math.floor(k / 4)))
+      for (const o of orne ? [orne] : tourner([...HAUT, ...COTE], k))
+        for (const o2 of tourner(COTE.includes(o) ? HAUT : COTE, k)) {
+          const e = { ...e2, corps: corps3, orne: o, orne2: o2 };
+          if (!e3 && !vus.has(cleDessin(e))) e3 = e;
+        }
+    vus.add(cleDessin(e3));
+    const coiffes = e3.orne === 9 ? [2] : [1, 2, 3, 4];   // sur une couronne, seulement un halo
+    r[c.id] = [e1, e2, e3, { ...e3, coiffe: coiffes[Math.floor(k / 2) % coiffes.length] }];
+  });
+  return r;
+})();
+export const evolution = (c, stade) => EVOS[c.id][Math.min(4, Math.max(1, stade || 1)) - 1];
 
 // 2.0.6 : les étapes de la visite guidée (app.js) : [élément montré, titre, texte]. Un élément absent ou caché est sauté.
 export const VISITE = [
@@ -1022,8 +1041,19 @@ export function heuresPeriode(data, de, a, auj = new Date(), maintenant = new Da
 export const SEUILS_COMPAGNON = [1, 5, 10, 20];
 export const stadeCompagnon = nbJours => SEUILS_COMPAGNON.filter(s => nbJours >= s).length;
 export const prochainSeuil = nbJours => SEUILS_COMPAGNON.find(s => nbJours < s) ?? null;
-export function grandir(compagnon, nbJours) {
-  return { ...compagnon, stade: Math.max(compagnon.stade || 0, stadeCompagnon(nbJours)) };
+// 2.0.7 (Emma, 2/12) : chaque créature a son propre stade. Une journée validée compte pour le compagnon du moment
+// (gardée dans « jours » de sa fiche de collection, jamais pour deux créatures) ; en changer ne transmet rien,
+// et un stade ne baisse jamais. data.compagnon.stade reste le stade du compagnon, pour l'affichage.
+export const stadeDe = (data, id) => data.collection.find(x => x.id === id)?.stade || 0;
+export const joursDe = (data, id) => data.collection.find(x => x.id === id)?.jours?.length || 0;
+export function crediterJours(data, valides) {
+  const c = data.compagnon?.id && data.collection.find(x => x.id === data.compagnon.id);
+  if (!c) return;
+  const pris = new Set(data.collection.flatMap(x => x.jours || []));
+  const neufs = [...valides].filter(d => !pris.has(d));
+  if (neufs.length || !c.jours) c.jours = [...(c.jours || []), ...neufs].sort();
+  c.stade = Math.max(c.stade || 0, stadeCompagnon(c.jours.length));
+  data.compagnon.stade = c.stade;
 }
 
 // ---------- Rappels (notifications) ----------
@@ -1167,7 +1197,7 @@ const AIDE = [
   [['type', 'types', 'revient', 'reviennent', 'recurrent', 'categories'], 'Semaine › Modifier : ce qui revient chaque semaine, jour par jour. « Régler par catégories » remplit le sommeil, les repas, les cours et le sport en quelques questions.'],
   [['creneau', 'creneaux', 'grille', 'modifier', 'deplacer', 'supprimer', 'semaine'], 'Touche une case vide pour ajouter un créneau, touche un créneau pour le changer ce jour-là seulement. Appui long puis glisse : au milieu pour le déplacer, sur son haut ou son bas pour changer l’heure.'],
   [['tache', 'taches', 'habitude', 'habitudes', 'objectif', 'objectifs', 'liste', 'listes', 'note', 'notes'], 'Tout est dans Notes : tâches, habitudes, objectifs, listes et notes. Chaque rubrique a son propre +, et une liste se partage avec son bouton Partager.'],
-  [['xp', 'niveau', 'niveaux', 'tirage', 'tirages', 'creature', 'creatures', 'collection', 'compagnon'], 'Chaque chose faite rapporte de l’XP. Tous les 2 niveaux, un tirage te donne une créature. Choisis-en une comme compagnon dans Profil : elle prend 4 formes, à 1, 5, 10 et 20 journées validées.'],
+  [['xp', 'niveau', 'niveaux', 'tirage', 'tirages', 'creature', 'creatures', 'collection', 'compagnon'], 'Chaque chose faite rapporte de l’XP. Tous les 2 niveaux, un tirage te donne une créature. Choisis-en une comme compagnon dans Profil : elle prend 4 formes, à 1, 5, 10 et 20 journées validées avec toi ; chaque créature a son propre stade.'],
   [['compte', 'sauvegarde', 'sauvegarder', 'donnees', 'passe', 'telephone'], 'Tes données restent sur ton téléphone. Avec un compte, une copie chiffrée part toute seule : Profil › ⚙ › Compte et sauvegarde. Ne supprime pas l’icône, ça peut tout effacer.'],
   [['rappel', 'rappels', 'notification', 'notifications'], 'Les rappels s’activent dans Profil › ⚙ › Notifications, en ouvrant l’app depuis son icône. Seules les heures partent vers le serveur, jamais ce que tu as écrit.'],
   [['installer', 'installation', 'icone', 'accueil'], 'Dans Safari : bouton Partager › Sur l’écran d’accueil › Ajouter. Puis ouvre l’app par son icône.'],

@@ -52,7 +52,7 @@ function maj() {
   const st = L.stats(data, new Date());
   if (st.xpGarde !== (data.xpGarde || 0)) data.xpGarde = st.xpGarde;   // la réserve qui garde les niveaux gagnés
   const avant = data.compagnon?.stade;
-  if (data.compagnon?.id) data.compagnon = L.grandir(data.compagnon, st.joursValides);
+  L.crediterJours(data, st.valides);   // 2.0.7 : les journées validées comptent pour le compagnon du moment
   sauver();
   rendre();
   if (data.compagnon?.id && data.compagnon.stade > (avant || 0) && actif('compagnon')) setTimeout(() => dire(`Ton compagnon évolue : forme ${data.compagnon.stade} sur 4 !`), 1200);
@@ -1497,8 +1497,8 @@ const SOURCES = { creneaux: ['Créneaux', '#35C6DF'], taches: ['Tâches', '#EC4A
   habitudes: ['Habitudes', '#FF8AC1'], objectifs: ['Objectifs', '#6766F0'], bonus: ['Journées et bilans', '#FFD447'] };
 const RARETE = { commune: 'Commune', rare: 'Rare', epique: 'Épique', legendaire: 'Légendaire' };
 const slug = t => String(t || '').toLowerCase().normalize('NFD').replace(/[^a-z]+/g, '-');
-// 2.0.6 : stade = la forme montrée (1 à 4, voir evolution dans logique.js) ; la collection montre la forme 1.
-const creaHtml = (c, sport, stade = 1) => { const e = L.evolution(c, stade); return `<div class="crea corps-${e.corps} motif-${e.motif} coiffe-${e.coiffe} evo-${Math.max(1, stade)} ${c.rarete}${sport ? ` acc acc-${slug(sport)}` : ''}" style="--c:${c.couleur}"${sport ? ` title="Version ${esc(sport)}"` : ''}><b class="o${e.orne}"></b><u class="o${e.orne2}"></u><i></i></div>`; };
+// 2.0.6 : stade = la forme montrée (1 à 4, voir evolution dans logique.js). 2.0.7 : la collection montre chaque créature à son stade.
+const creaHtml = (c, sport, stade = 1) => { const e = L.evolution(c, stade); return `<div class="crea corps-${e.corps} yeux-${e.yeux} motif-${e.motif} coiffe-${e.coiffe} evo-${Math.max(1, stade)} ${c.rarete}${sport ? ` acc acc-${slug(sport)}` : ''}" style="--c:${c.couleur}"${sport ? ` title="Version ${esc(sport)}"` : ''}><b class="o${e.orne}"></b><u class="o${e.orne2}"></u><i></i></div>`; };
 const flamme = allumee => `<svg class="flamme${allumee ? '' : ' eteinte'}" viewBox="0 0 24 24" aria-hidden="true"><path class="f-ext" d="M12 1.8c.7 2.9 2.6 4.6 4.3 6.5 1.9 2.1 3.7 4.2 3.7 7.4 0 4.3-3.5 7-8 7s-8-2.7-8-7c0-2.8 1.3-4.9 2.9-6.4.3 1.5 1.2 2.6 2.4 3-.5-3.9.8-7.5 2.7-10.5z"/><path class="f-int" d="M12.2 11.2c.4 1.6 1.5 2.6 2.4 3.6 1 1.1 1.6 2 1.6 3.4 0 2.2-1.8 3.5-4.2 3.5S7.8 20.4 7.8 18.2c0-1.6.8-2.8 1.9-3.6.1.9.6 1.5 1.3 1.7-.2-1.9.3-3.6 1.2-5.1z"/></svg>`;
 
 // Le bilan est dû le dimanche dès 16 h, et encore le lundi et le mardi pour la semaine passée.
@@ -1532,7 +1532,7 @@ function vueProfil() {
     ${compagnonHtml(st)}
     ${droits.length ? `<button class="btn plein" data-act="tirage" data-module="motivation">Ouvrir ${droits.length > 1 ? `tes ${droits.length} tirages` : 'ton tirage'}</button>` : ''}
     <details class="liste groupe" data-id="collection" data-module="motivation" ${ui.ouvertes.has('collection') ? 'open' : ''}><summary><span class="txt"><b>Collection</b><small>${possedes.size} sur ${L.CREATURES.length} créatures</small></span></summary><div class="groupe-corps">
-      <div class="collec">${L.creaturesRangees().map(c => possedes.has(c.id) ? `<button class="fig" data-act="creature" data-id="${c.id}">${creaHtml(c, data.collection.find(x => x.id === c.id).sport)}<span>${esc(c.nom)}</span></button>` : '<div class="fig"><div class="crea lock">?</div><span>À gagner</span></div>').join('')}</div>
+      <div class="collec">${L.creaturesRangees().map(c => possedes.has(c.id) ? `<button class="fig" data-act="creature" data-id="${c.id}">${creaHtml(c, data.collection.find(x => x.id === c.id).sport, L.stadeDe(data, c.id))}<span>${esc(c.nom)}</span></button>` : '<div class="fig"><div class="crea lock">?</div><span>À gagner</span></div>').join('')}</div>
       <p class="aide">Un tirage tous les 2 niveaux (niveau 2, 4, 6…).</p></div></details>
     <details class="liste" data-id="succes" data-module="motivation" ${ui.ouvertes.has('succes') ? 'open' : ''}><summary>Succès<span class="pill">${obtenus} sur ${L.SUCCES.length}</span></summary><ul class="list">${L.SUCCES.map(([nom, k, cible]) => {
       const ok = st[k] >= cible;
@@ -1598,19 +1598,19 @@ function statsHtml() {
 // Compagnon : choisi parmi les créatures gagnées dans la collection ; il grandit avec les journées validées et ne régresse jamais.
 const TAILLES = ['54%', '66%', '78%', '90%', '100%'];
 const compagnonFig = (c, stade) => `<div class="compagnon stade-${stade}" style="--taille:${TAILLES[stade]}">${creaHtml(c, data.collection.find(x => x.id === c.id)?.sport, stade)}</div>`;
-// Les 4 formes d'une créature ; celles que ton compagnon n'a pas encore atteintes restent en silhouette.
-const evosHtml = c => `<div class="evos">${[1, 2, 3, 4].map(s => `<div class="fig${s > Math.max(1, data.compagnon?.stade || 0) ? ' cachee' : ''}">${creaHtml(c, null, s)}<small>${L.SEUILS_COMPAGNON[s - 1]} j</small></div>`).join('')}</div>`;
+// Les 4 formes d'une créature ; celles qu'elle n'a pas encore atteintes restent en silhouette (2.0.7 : son propre stade).
+const evosHtml = c => `<div class="evos">${[1, 2, 3, 4].map(s => `<div class="fig${s > Math.max(1, L.stadeDe(data, c.id)) ? ' cachee' : ''}">${creaHtml(c, null, s)}<small>${L.SEUILS_COMPAGNON[s - 1]} j</small></div>`).join('')}</div>`;
 function compagnonHtml(st) {
   if (!actif('compagnon')) return '';
   if (!data.compagnon?.id) {
     const gagnees = L.creaturesRangees().filter(c => data.collection.some(x => x.id === c.id));
-    return `<div class="sec"><h2>Compagnon</h2><div class="card bientot"><p>Ton compagnon se gagne dans la collection : choisis une de tes créatures. Elle a 4 formes : elle évolue à 1, 5, 10 et 20 journées validées, et ne revient jamais en arrière, même si ta série casse.</p>
-    ${gagnees.length ? `<div class="collec">${gagnees.map(c => `<button class="fig" data-act="choisir-compagnon" data-id="${c.id}">${creaHtml(c, data.collection.find(x => x.id === c.id).sport)}<span>${esc(c.nom)}</span></button>`).join('')}</div>`
+    return `<div class="sec"><h2>Compagnon</h2><div class="card bientot"><p>Ton compagnon se gagne dans la collection : choisis une de tes créatures. Chaque créature a 4 formes : elle évolue à 1, 5, 10 et 20 journées validées pendant qu’elle est ton compagnon, et ne revient jamais en arrière.</p>
+    ${gagnees.length ? `<div class="collec">${gagnees.map(c => `<button class="fig" data-act="choisir-compagnon" data-id="${c.id}">${creaHtml(c, data.collection.find(x => x.id === c.id).sport, L.stadeDe(data, c.id))}<span>${esc(c.nom)}</span></button>`).join('')}</div>`
       : '<p class="muted">Tu n’as pas encore de créature : ouvre ton tirage de bienvenue juste au-dessus, puis un tirage tous les 2 niveaux.</p>'}</div></div>`;
   }
-  const c = L.CREATURES.find(x => x.id === data.compagnon.id), stade = data.compagnon.stade || 0, suivant = L.SEUILS_COMPAGNON[stade];
+  const c = L.CREATURES.find(x => x.id === data.compagnon.id), stade = data.compagnon.stade || 0, suivant = L.SEUILS_COMPAGNON[stade], nb = L.joursDe(data, c.id);
   return `<div class="sec"><h2>Compagnon <span>stade ${stade} sur 4</span></h2><div class="card compagnon-carte">
-    ${compagnonFig(c, stade)}<div class="txt"><b>${esc(c.nom)}</b><small>${st.joursValides} journée${st.joursValides > 1 ? 's' : ''} validée${st.joursValides > 1 ? 's' : ''} en tout${suivant ? ` · nouvelle forme à ${suivant}` : ' · forme finale'}</small></div></div>
+    ${compagnonFig(c, stade)}<div class="txt"><b>${esc(c.nom)}</b><small>${nb} journée${nb > 1 ? 's' : ''} validée${nb > 1 ? 's' : ''} avec toi${suivant ? ` · nouvelle forme à ${suivant}` : ' · forme finale'}</small></div></div>
     <div class="card">${evosHtml(c)}</div></div>`;
 }
 
@@ -1654,12 +1654,12 @@ function ouvrirTirage() {
 function voirCreature(c) {
   const g = data.collection.find(x => x.id === c.id);
   ouvrirDlg(`<form class="tirage"><h2>${esc(c.nom)}</h2><div class="revele">${creaHtml(c)}</div><span class="pill ${c.rarete}">${RARETE[c.rarete]}</span>
-    ${actif('compagnon') ? `<p class="aide">Ses 4 formes, en compagnon, à 1, 5, 10 et 20 journées validées :</p>${evosHtml(c)}` : ''}
+    ${actif('compagnon') ? `<p class="aide">Ses 4 formes : elle évolue à 1, 5, 10 et 20 journées validées pendant qu’elle est ton compagnon. Stade ${L.stadeDe(data, c.id)} sur 4.</p>${evosHtml(c)}` : ''}
     <p class="muted">Gagnée le ${L.deIso(g.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} · ${esc(RAISON(g.raison))}</p>
     ${actif('compagnon') && data.compagnon?.id !== c.id ? `<button type="button" class="btn gris" data-choix="compagnon">En faire mon compagnon</button>` : ''}
     <button class="btn plein">Fermer</button></form>`, choix => {
     if (choix !== 'compagnon') return;
-    data.compagnon = L.grandir({ id: c.id, stade: data.compagnon?.stade || 0 }, L.stats(data, new Date()).joursValides);
+    data.compagnon = { id: c.id, stade: L.stadeDe(data, c.id) };   // 2.0.7 : chaque créature garde son propre stade
     noterUsage('compagnon');
     dire(`${c.nom} est ton compagnon`);
     maj();
@@ -2593,7 +2593,7 @@ document.addEventListener('click', e => {
     case 'rappels-essai': return synchroRappels(true, null, true).then(() => dire('Notification d’essai dans 2 minutes, même app fermée')).catch(() => dire('Envoi impossible : réessaie avec du réseau.'));
     case 'tout-effacer': return toutEffacer();
     case 'stats-per': ui.statsPer = id; return vueProfil();
-    case 'choisir-compagnon': if (!data.collection.some(x => x.id === id)) return; data.compagnon = L.grandir({ id, stade: 0 }, L.stats(data, new Date()).joursValides); noterUsage('compagnon'); return maj();
+    case 'choisir-compagnon': if (!data.collection.some(x => x.id === id)) return; data.compagnon = { id, stade: L.stadeDe(data, id) }; noterUsage('compagnon'); return maj();
     case 'retirer-sport': data.profil.sports = sportsDuProfil().filter(x => x !== el.dataset.sport); data.profil.sportsInfos = (data.profil.sportsInfos || []).filter(x => x.nom !== el.dataset.sport); return maj();
     case 'sport-regler': return configurerSport(el.dataset.sport);
     case 'sport-fiche': return ficheUtilisateur(el.dataset.sport);
