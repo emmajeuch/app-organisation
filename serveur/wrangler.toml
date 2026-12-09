@@ -16,6 +16,15 @@ binding = "AI"
 [vars]
 VAPID_PUBLIQUE = "BBdg9PHUm5_4LI9Vv8k4_zOLL8dEcvF3sfzBgkdqVoGQd2TXT4sz9F8rGsiA7TzcD5Et29wzK3UWe5AU8FejD7o"
 
+# Compteur des essais de connexion par adresse (Durable Object à stockage SQLite : offre gratuite).
+[[durable_objects.bindings]]
+name = "ESSAIS"
+class_name = "Essais"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Essais"]
+
 [[kv_namespaces]]
 binding = "RAPPELS"
 id = "affbdef7c63a46b0bb99d34021371245"

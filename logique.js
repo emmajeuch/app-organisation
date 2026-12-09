@@ -1,6 +1,6 @@
 // Fonctions pures de l'app (sans page) : dates, créneaux, sauvegarde. Vérifiées par test.mjs.
 
-export const VERSION = '2.0.8';
+export const VERSION = '2.0.9';
 export const uid = () => Math.random().toString(36).slice(2, 10);
 const pad = n => String(n).padStart(2, '0');
 
@@ -1102,9 +1102,15 @@ export function calculerRappels(data, maintenant, r = REGLAGES_RAPPELS) {
 // L'identifiant et le mot de passe, choisis par l'utilisatrice, donnent sur le téléphone (PBKDF2, 600 000 tours)
 // deux choses : l'identifiant de la copie sur le serveur et la clé AES-GCM qui la chiffre. Le mot de passe ne
 // quitte jamais le téléphone et n'y est pas gardé ; seule la clé l'est, pour les copies automatiques.
-export const MDP_MIN = 10;
-// Trop simple : moins de 5 caractères différents (« aaaaaaaaaa », « 1212121212 »), ou l'identifiant dedans.
-export const mdpTropSimple = (mdp, ident) => { const i = normIdent(ident); return new Set(String(mdp)).size < 5 || (i.length >= 3 && String(mdp).toLowerCase().includes(i)); };
+// Le serveur ne voit jamais le mot de passe : la seule défense contre qui essaie des mots de passe courants, en plus
+// de la limite d'essais du serveur, est de refuser ces mots ici, à la création (la connexion des anciens comptes ne change pas).
+export const MDP_MIN = 12;
+const MDP_COURANTS = ['azerty', 'qwerty', 'qwertz', 'motdepasse', 'password', 'passw0rd', '123456', '654321', 'abcdef', 'azertyuiop', 'soleil', 'bonjour', 'jetaime', 'iloveyou', 'doudou', 'loulou', 'chouchou', 'marseille', 'football', 'princesse'];
+// Trop simple : moins de 5 caractères différents (« aaaaaaaaaaaa »), l'identifiant dedans, ou un mot de passe courant dedans.
+export const mdpTropSimple = (mdp, ident) => {
+  const i = normIdent(ident), m = String(mdp).toLowerCase();
+  return new Set(String(mdp)).size < 5 || (i.length >= 3 && m.includes(i)) || MDP_COURANTS.some(c => m.includes(c));
+};
 export const normIdent = s => String(s || '').trim().toLowerCase().normalize('NFC');
 export const identValide = s => /^[\p{L}\p{N}._-]{3,40}$/u.test(normIdent(s));
 export const sauvegardePossible = () => typeof CompressionStream === 'function' && !!globalThis.crypto?.subtle;

@@ -1845,7 +1845,7 @@ function compte(mode = 'creer', apres) {
     <label class="champ">Identifiant<input name="ident" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
     <label class="champ">Mot de passe<input name="mdp" type="password" autocomplete="${creer ? 'new-password' : 'current-password'}" required${creer ? ` minlength="${L.MDP_MIN}"` : ''}></label>
     ${creer ? `<label class="champ">Encore une fois<input name="mdp2" type="password" autocomplete="new-password" required></label>
-    <p class="aide">Au moins ${L.MDP_MIN} caractères, sans ton identifiant. Retiens-le bien : s’il est oublié, personne ne peut récupérer tes données, pas même l’autrice de l’app.</p>` : ''}
+    <p class="aide">Au moins ${L.MDP_MIN} caractères, sans ton identifiant ni suite courante (azerty, 123456…). Retiens-le bien : s’il est oublié, personne ne peut récupérer tes données, pas même l’autrice de l’app.</p>` : ''}
     <button class="btn plein">${creer ? 'Créer mon compte' : 'Me connecter'}</button>
     <button type="button" class="btn gris" data-choix="${creer ? 'connexion' : 'creation'}">${creer ? 'J’ai déjà un compte' : 'Créer un compte'}</button>
     <button type="button" class="btn gris" data-choix="plus-tard">Plus tard</button></form>`, (choix, f) => {
@@ -1854,7 +1854,7 @@ function compte(mode = 'creer', apres) {
     const ident = L.normIdent(f.get('ident')), mdp = f.get('mdp');
     if (!L.identValide(ident)) { dire('Identifiant : 3 à 40 lettres, chiffres, points ou tirets'); return false; }
     if (creer && mdp !== f.get('mdp2')) { dire('Les deux mots de passe ne sont pas pareils'); return false; }
-    if (creer && L.mdpTropSimple(mdp, ident)) { dire('Mot de passe trop simple : mélange plus de caractères différents, sans ton identifiant.'); return false; }
+    if (creer && L.mdpTropSimple(mdp, ident)) { dire('Mot de passe trop simple : mélange plus de caractères différents, sans ton identifiant ni suite courante (azerty, 123456…).'); return false; }
     // La fenêtre reste ouverte pendant le calcul et l'envoi : creerCompte ou seConnecter la ferme si tout a marché.
     const boutons = [...dlg.querySelectorAll('button')], principal = dlg.querySelector('button.plein'), texte = principal.textContent;
     document.activeElement?.blur();   // le clavier ne cache pas les messages
@@ -1867,11 +1867,13 @@ function compte(mode = 'creer', apres) {
     return false;
   });
 }
+const TROP_D_ESSAIS = 'Trop d’essais depuis ce réseau : réessaie dans un quart d’heure.';
 async function creerCompte(ident, mdp, apres) {
   const cles = await L.clesDuCompte(ident, mdp);
   const r = await envoyer('/compte-creer', await L.chiffrerCopie(data, cles));
   // Refus sans dire pourquoi : on n'apprend jamais qu'un compte existe déjà.
   if (r.status === 409) { dire('Impossible de créer ce compte : choisis un autre identifiant ou un autre mot de passe.'); return; }
+  if (r.status === 429) { dire(TROP_D_ESSAIS); return; }
   if (!r.ok) throw new Error('serveur ' + r.status);
   ecrireSauvAuto({ ident, ...cles, quand: new Date().toISOString() });
   dlg.close();
@@ -1882,6 +1884,7 @@ async function seConnecter(ident, mdp, apres) {
   const cles = await L.clesDuCompte(ident, mdp);
   const r = await envoyer('/restauration', JSON.stringify({ id: cles.id }), 'application/json');
   if (r.status === 404) { dire('Identifiant ou mot de passe incorrect'); return; }
+  if (r.status === 429) { dire(TROP_D_ESSAIS); return; }
   if (!r.ok) throw new Error('serveur ' + r.status);
   const o = await L.dechiffrerCopie(await r.text(), cles);
   const lier = () => { ecrireSauvAuto({ ident, ...cles, quand: new Date().toISOString() }); apres?.(); };

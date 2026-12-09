@@ -429,6 +429,9 @@ assert.equal(L.hhmm(L.versHeure('13:45')), '13:45');
 {
   assert.ok(L.mdpTropSimple('aaaaaaaaaa', 'lea') && L.mdpTropSimple('1212121212', 'lea') && L.mdpTropSimple('Camille2026!', 'camille'));
   assert.ok(!L.mdpTropSimple('un mot de passe long', 'emma') && !L.mdpTropSimple('Tournesol42', 'lea'));
+  // Mots de passe courants refusés, même allongés pour atteindre la longueur (piste 1 de l'audit du 8/12).
+  assert.ok(['azertyuiop12', 'Motdepasse2026', '123456789012', 'Azerty!2026xx', 'JeTaime-Lucas'].every(m => L.mdpTropSimple(m, 'lea')));
+  assert.equal(L.MDP_MIN, 12);
 }
 
 // Rappels : rien à réécrire si seules des heures sont passées ; une heure nouvelle ou changée, si.

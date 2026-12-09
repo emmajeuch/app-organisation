@@ -28,6 +28,40 @@ const egal = (a, b) => { if (a.length !== b.length) return false; let d = 0; for
 const idValide = id => typeof id === 'string' && id.length >= 22 && id.length <= 64 && B64URL.test(id);
 const B64 = /^[A-Za-z0-9+/=]+$/;
 
+// Essais de connexion et de création de compte : chaque mauvais mot de passe donne un identifiant différent, donc
+// on ne peut pas compter par compte ; on compte par adresse (une IPv6 par bloc /64, qu'un seul appareil peut changer
+// à volonté). Le compteur vit dans un Durable Object (stockage SQLite, offre gratuite) et pas dans KV, pour ne pas
+// user les 1 000 écritures par jour. Au-delà de ESSAIS_MAX dans le quart d'heure : 429.
+export const ESSAIS_MAX = 20, ESSAIS_FENETRE = 15 * 60_000;
+export function reseau(ip) {
+  if (!ip) return 'inconnue';
+  if (!ip.includes(':')) return ip;
+  const [g, d] = ip.toLowerCase().split('::'), gauche = g ? g.split(':') : [], droite = d ? d.split(':') : [];
+  const blocs = d === undefined ? gauche : [...gauche, ...Array(8 - gauche.length - droite.length).fill('0'), ...droite];
+  return blocs.slice(0, 4).map(x => x.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+export class Essais {
+  constructor(state) { this.state = state; }
+  // Compte un essai à l'instant reçu dans le corps ; répond « 1 » si l'adresse a dépassé la limite.
+  async fetch(req) {
+    const maintenant = Number(await req.text());
+    const e = await this.state.storage.get('e');
+    const nouveau = !e || maintenant - e.debut > ESSAIS_FENETRE;
+    const essai = nouveau ? { n: 1, debut: maintenant } : { n: e.n + 1, debut: e.debut };
+    await this.state.storage.put('e', essai);
+    if (nouveau) await this.state.storage.setAlarm(maintenant + ESSAIS_FENETRE + 60_000);
+    return new Response(essai.n > ESSAIS_MAX ? '1' : '0');
+  }
+  async alarm() { await this.state.storage.deleteAll(); }   // rien ne reste une fois la fenêtre passée
+}
+async function tropDEssais(req, env, maintenant) {
+  if (!env.ESSAIS) return false;
+  try {
+    const obj = env.ESSAIS.get(env.ESSAIS.idFromName(reseau(req.headers.get('CF-Connecting-IP'))));
+    return await (await obj.fetch('https://essais/', { method: 'POST', body: String(maintenant) })).text() === '1';
+  } catch (e) { console.log('essais', e?.name); return false; }   // ponytail: compteur en panne = pas de limite, pour ne bloquer personne ; à fermer si on préfère l'inverse
+}
+
 // La liste des abonnements tient dans une seule clé : le minuteur la lit (une lecture) au lieu de lister
 // le stockage à chaque passage (720 « list » par jour, sur 1 000 permis par l'offre gratuite).
 const INDEX = 'index:a';
@@ -154,6 +188,7 @@ export async function traiter(req, env, maintenant = Date.now()) {
     if (texte.length > SAUV_MAX) return repondre(413);
     const [id, iv, d, reste] = texte.split('\n');
     if (!idValide(id) || !iv || iv.length > 32 || !B64.test(iv) || !d || reste !== undefined) return repondre(422);
+    if (chemin === '/compte-creer' && await tropDEssais(req, env, maintenant)) return repondre(429, 'trop d’essais');
     const cle = await cleDe(id, 's:');
     // ponytail: lire puis écrire n'est pas atomique ; deux créations à la même seconde avec les mêmes identifiant et mot de passe passeraient.
     if (chemin === '/compte-creer' && await env.RAPPELS.get(cle) !== null) return repondre(409);
@@ -167,6 +202,7 @@ export async function traiter(req, env, maintenant = Date.now()) {
     if (!idValide(o.id)) return repondre(422);
     const cle = await cleDe(o.id, 's:');
     if (chemin === '/sauvegarde-effacer') { await env.RAPPELS.delete(cle); return repondre(204); }
+    if (await tropDEssais(req, env, maintenant)) return repondre(429, 'trop d’essais');
     const copie = await env.RAPPELS.get(cle);
     return copie === null ? repondre(404) : repondre(200, copie);
   }

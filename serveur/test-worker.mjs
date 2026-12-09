@@ -1,6 +1,6 @@
 // Vérifie le serveur des rappels avec un faux stockage et un faux service de notifications : node serveur/test-worker.mjs
 import assert from 'node:assert/strict';
-import { traiter, tourner, lireInscription, lireReponse, personnalite, COMPAGNON_PAR_JOUR, ENVOIS_MAX } from './worker.js';
+import { traiter, tourner, lireInscription, lireReponse, personnalite, COMPAGNON_PAR_JOUR, ENVOIS_MAX, Essais, ESSAIS_MAX, ESSAIS_FENETRE, reseau } from './worker.js';
 import { b64 } from './webpush.js';
 
 // Faux stockage KV de Cloudflare.
@@ -144,6 +144,39 @@ assert.equal(abonnes().length, 0); assert.deepEqual(index(), []);
   assert.equal((await traiter(requete('/restauration', { id: 'zyxwvutsrqponmlkjihgfedcba543210' }), env, T0)).status, 404);
   assert.equal((await traiter(requete('/sauvegarde-effacer', { id }), env, T0)).status, 204);
   assert.equal((await traiter(requete('/restauration', { id }), env, T0)).status, 404);
+}
+
+// Deviner un mot de passe : au-delà de ESSAIS_MAX connexions ou créations par adresse et par quart d'heure, 429,
+// même avec le bon identifiant ; une autre adresse n'est pas gênée ; tout revient après la fenêtre.
+{
+  const objets = new Map(), alarmes = [];
+  const ESSAIS = {
+    idFromName: n => n,
+    get: n => {
+      if (!objets.has(n)) { const s = new Map(); objets.set(n, new Essais({ storage: { get: async k => s.get(k), put: async (k, v) => s.set(k, v), setAlarm: async t => alarmes.push(t), deleteAll: async () => s.clear() } })); }
+      return { fetch: (url, init) => objets.get(n).fetch(new Request(url, init)) };
+    },
+  };
+  const envE = { ...env, ESSAIS };
+  const depuis = (ip, corps) => { const r = requete('/restauration', corps); r.headers.set('CF-Connecting-IP', ip); return r; };
+  const bon = 'bonidentifiantdecompte0123456789';
+  await KV.put(await (async () => { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(bon))); return 's:' + [...h].map(x => x.toString(16).padStart(2, '0')).join(''); })(), 'AAAA\nQkJCQg==');
+  for (let i = 0; i < ESSAIS_MAX; i++) assert.equal((await traiter(depuis('203.0.113.7', { id: `mauvais${String(i).padStart(20, '0')}` }), envE, T0 + i)).status, 404);
+  assert.equal((await traiter(depuis('203.0.113.7', { id: bon }), envE, T0 + 100)).status, 429);   // le bon mot de passe aussi : la limite ne renseigne pas
+  assert.equal((await traiter(depuis('198.51.100.1', { id: bon }), envE, T0 + 100)).status, 200);
+  assert.equal((await traiter(depuis('203.0.113.7', { id: bon }), envE, T0 + ESSAIS_FENETRE + 1000)).status, 200);
+  assert.equal(alarmes.length, 3);
+  // IPv6 : tout le bloc /64 compte comme une seule adresse.
+  assert.equal(reseau('2001:DB8:0:42:1::5'), '2001:db8:0:42::/64');
+  assert.equal(reseau('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(reseau('2001:0db8:0000:0042:ffff:ffff:ffff:ffff'), '2001:db8:0:42::/64');
+  assert.equal(reseau('203.0.113.7'), '203.0.113.7');
+  assert.equal(reseau(null), 'inconnue');
+  // La création de compte compte aussi ; sans compteur (panne), rien n'est bloqué.
+  const brut = c => { const r = new Request('https://orga-rappels.exemple.workers.dev/compte-creer', { method: 'POST', headers: { Origin: 'https://emmajeuch.github.io', 'CF-Connecting-IP': '2001:db8:0:42::9' }, body: c }); return r; };
+  for (let i = 0; i < ESSAIS_MAX; i++) await traiter(brut(`nouveau${String(i).padStart(20, '0')}\nAAAA\nQkJCQg==`), envE, T0);
+  assert.equal((await traiter(brut(`nouveau${'x'.repeat(20)}\nAAAA\nQkJCQg==`), envE, T0)).status, 429);
+  assert.equal((await traiter(brut(`nouveau${'y'.repeat(20)}\nAAAA\nQkJCQg==`), { ...env, ESSAIS: { idFromName: n => n, get: () => ({ fetch: async () => { throw new Error('panne'); } }) } }, T0)).status, 204);
 }
 
 // Avis : une note et un texte gardés ; lus seulement avec la clé.
