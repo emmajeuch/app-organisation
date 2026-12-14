@@ -118,6 +118,14 @@ const joursDepuisExport = () => { const d = [data.dernierExport, sauvAuto()?.qua
 const CLE_SAUV = KEY + '-sauvegarde';
 const sauvAuto = () => { try { const s = JSON.parse(localStorage.getItem(CLE_SAUV)); return s?.cle ? s : null; } catch { return null; } };   // l'ancien code de récupération (1.9.7) est ignoré
 const ecrireSauvAuto = s => { try { s ? localStorage.setItem(CLE_SAUV, JSON.stringify(s)) : localStorage.removeItem(CLE_SAUV); } catch {} };
+// Le suivi des règles : à part de data, pour ne jamais partir avec la copie du compte, l'export ou le compagnon.
+const CLE_REGLES = 'orga-regles';
+const regles = () => { try { return L.lireRegles(localStorage.getItem(CLE_REGLES)); } catch { return L.lireRegles(null); } };
+function ecrireRegles(r) {
+  try { r ? localStorage.setItem(CLE_REGLES, JSON.stringify(r)) : localStorage.removeItem(CLE_REGLES); } catch { dire('Enregistrement impossible sur ce téléphone.'); return false; }
+  rendre();
+  return true;
+}
 // Ce qui a servi aujourd'hui (jour logique : avant 1 h, c'est encore la veille).
 const aujIso = () => L.isoJour(L.momentLogique(new Date()).date);
 const noterUsage = cle => L.noter(data, aujIso(), cle);
@@ -962,7 +970,44 @@ function corpsNotes() {
   if (actif('listes')) h += `<div class="sec"><h2>Listes <span><button class="plus-sec" data-act="ajouter" data-id="liste" aria-label="Ajouter une liste">${I.plus}</button></span></h2>${data.listes.filter(garde).map(listeHtml).join('') || '<p class="vide">Aucune liste. Ajoute-en avec le + à côté du titre.</p>'}</div>`;
   const notes = data.notes.filter(garde).sort((a, b) => (b.epingle ? 1 : 0) - (a.epingle ? 1 : 0) || (b.maj || 0) - (a.maj || 0));
   if (actif('notes')) h += `<div class="sec"><h2>Notes libres <span><button class="plus-sec" data-act="ajouter" data-id="note" aria-label="Ajouter une note">${I.plus}</button></span></h2>${notes.length ? `<div class="notes">${notes.map(noteHtml).join('')}</div>` : '<p class="vide">Aucune note. Ajoute-en avec le + à côté du titre.</p>'}</div>`;
-  el.innerHTML = h;
+  el.innerHTML = h + reglesHtml();
+}
+
+// ---------- Suivi des règles (2.0.10) ----------
+// Replié, le groupe ne montre aucune date : on peut ouvrir Notes devant quelqu'un.
+const jourMois = iso => L.deIso(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+function reglesHtml() {
+  const r = regles();
+  if (!r.actif || ui.tag) return '';
+  const auj = aujIso(), cours = L.reglesEnCours(r.periodes, auj), est = L.estimerRegles(r.periodes);
+  const prevu = !est ? `<p class="aide">${r.periodes.length ? 'Une estimation des prochaines apparaîtra après la deuxième date notée.' : 'Rien de noté pour l’instant.'}</p>`
+    : `<p><b>${est.date < auj ? `Attendues vers le ${jourMois(est.date)}` : `Prochaines vers le ${jourMois(est.date)}`}</b></p>
+      <p class="aide">Estimation d’après ${est.nb > 1 ? `tes ${est.nb} derniers cycles` : 'ton dernier cycle'} (${est.cycle} jours). Elle peut se tromper : ne t’en sers pas comme contraception.</p>`;
+  return `<div class="sec">${groupe('regles', 'Mes règles', 'Gardé sur ce téléphone seulement', `${cours ? `<p><b>En cours, jour ${cours.jour}</b></p>` : ''}${prevu}
+    <div class="rangee">${cours ? '<button class="btn plein" data-act="regles-fin">Finies aujourd’hui</button>' : '<button class="btn plein" data-act="regles-debut">Commencées aujourd’hui</button>'}<button class="btn gris" data-act="regles-editer">Autre date</button></div>
+    ${r.periodes.length ? `<ul class="list">${[...r.periodes].reverse().slice(0, 12).map(p => `<li><div class="txt" data-act="regles-editer" data-id="${p.d}" role="button" tabindex="0"><b>${jourMois(p.d)} ${L.deIso(p.d).getFullYear()}</b><small>${p.f ? `jusqu’au ${jourMois(p.f)}` : 'dernier jour pas noté'}</small></div></li>`).join('')}</ul>` : ''}`)}</div>`;
+}
+function garderRegles(p, ancien) {
+  const r = regles(), n = L.noterRegles(r.periodes, p, aujIso(), ancien);
+  if (n.erreur) { dire(n.erreur); return false; }
+  return ecrireRegles({ ...r, periodes: n.periodes });
+}
+function editerRegles(d) {
+  const p = regles().periodes.find(x => x.d === d), auj = aujIso();
+  ouvrirDlg(`<form><h2>${p ? 'Modifier ces dates' : 'Noter des règles'}</h2>
+    <label class="champ">Premier jour<input type="date" name="d" value="${p?.d || auj}" max="${auj}" required></label>
+    <label class="champ">Dernier jour (facultatif)<input type="date" name="f" value="${p?.f || ''}" max="${auj}"></label>
+    <div class="rangee">${p ? '<button type="button" class="btn rouge" data-choix="suppr" data-confirmer="Confirmer">Supprimer</button>' : ''}<button type="button" class="btn gris" data-fermer>Annuler</button><button class="btn plein">Enregistrer</button></div></form>`, (choix, f) => {
+    if (choix === 'suppr') { const r = regles(); return ecrireRegles({ ...r, periodes: r.periodes.filter(x => x.d !== p.d) }); }
+    return garderRegles({ d: f.get('d'), f: f.get('f') || null }, p?.d);
+  });
+}
+function arreterRegles() {
+  ouvrirDlg(`<form><h2>Arrêter le suivi ?</h2>
+    <p class="muted">Tu peux le masquer en gardant tes dates sur ce téléphone, ou les effacer pour de bon.</p>
+    <div class="rangee"><button type="button" class="btn gris" data-fermer>Annuler</button><button class="btn plein">Masquer</button></div>
+    <button type="button" class="btn rouge" data-choix="effacer" data-confirmer="Oui, tout effacer">Effacer mes dates</button></form>`,
+  choix => ecrireRegles(choix === 'effacer' ? null : { ...regles(), actif: false }));
 }
 
 function editerNote(n) {
@@ -1564,6 +1609,10 @@ function vueReglages() {
        : '<p>Pas possible sur ce téléphone (iPhone : iOS 16.4 ou plus).</p>'}
        ${avantImport() ? '<button class="btn gris" data-act="revenir-avant">Revenir à avant l’import</button>' : ''}
        <button class="btn rouge" data-act="tout-effacer">Effacer toutes mes données</button>`)}
+    ${groupe('regles-reglage', 'Suivi des règles', regles().actif ? 'Activé, dans Notes' : 'Désactivé',
+      `<p>Note le premier et le dernier jour : l’app estime les prochaines. Tes dates restent sur ce téléphone : elles ne partent ni dans la copie de ton compte, ni dans le fichier à télécharger, ni vers le compagnon.</p>
+       <p class="aide">Sur un nouveau téléphone, il faudra donc les noter à nouveau.</p>
+       ${regles().actif ? '<button class="btn gris" data-act="regles-arreter">Arrêter le suivi</button>' : '<button class="btn plein" data-act="regles-activer">Activer le suivi</button>'}`)}
     ${groupe('apparence', 'Apparence et son', couleursTheme().fond ? 'Tes couleurs' : 'Automatique',
       `<div class="ligne-couleur"><button type="button" class="pastille-couleur" data-act="choisir-couleur" data-id="fond" style="--c:${couleursTheme().fond || 'linear-gradient(135deg, #F4F5F8 50%, #0B0D11 50%)'}"><i></i><span><b>Fond et bulles</b><small>${couleursTheme().fond ? 'Toucher pour changer' : 'Auto : suit l’iPhone'}</small></span></button><button type="button" class="btn gris petit" data-act="couleur" data-id="fond" data-c="" aria-pressed="${!couleursTheme().fond}">Auto</button></div>
        <div class="ligne-couleur"><button type="button" class="pastille-couleur" data-act="choisir-couleur" data-id="accent" style="--c:${couleursTheme().accent || '#FF9600'}"><i></i><span><b>Boutons et flamme</b><small>Toucher pour changer</small></span></button><button type="button" class="btn gris petit" data-act="couleur" data-id="accent" data-c="" aria-pressed="${!couleursTheme().accent}">Par défaut</button></div>
@@ -1794,7 +1843,7 @@ function proposerSauvegarde(o, apres) {
 // Droit à l'effacement : tout ce que l'app garde sur ce téléphone disparaît (données, copies, cache).
 function toutEffacer() {
   ouvrirDlg(`<form><h2>Effacer toutes tes données ?</h2>
-    <p class="muted">Ton emploi du temps, tes tâches, tes notes, ton sport et ta progression seront effacés de ce téléphone, et ton compte du serveur. On ne peut pas revenir en arrière.</p>
+    <p class="muted">Ton emploi du temps, tes tâches, tes notes, ton sport, ton suivi des règles et ta progression seront effacés de ce téléphone, et ton compte du serveur. On ne peut pas revenir en arrière.</p>
     <div class="rangee"><button type="button" class="btn gris" data-fermer>Annuler</button></div>
     <button type="button" class="btn rouge" data-choix="effacer" data-confirmer="Oui, tout effacer">Effacer</button></form>`, async choix => {
     if (choix !== 'effacer') return;
@@ -2586,6 +2635,11 @@ document.addEventListener('click', e => {
       return maj();
     }
     case 'exporter': return exporter();
+    case 'regles-activer': if (ecrireRegles({ ...regles(), actif: true })) dire('Suivi activé : il est en bas de Notes'); return;
+    case 'regles-arreter': return arreterRegles();
+    case 'regles-debut': return garderRegles({ d: aujIso(), f: null });
+    case 'regles-fin': { const p = regles().periodes.at(-1); return p && garderRegles({ d: p.d, f: aujIso() }, p.d); }
+    case 'regles-editer': return editerRegles(id);
     case 'reglages': ui.reglages = true; vueProfil(); return scrollTo(0, 0);
     case 'reglages-fermer': ui.reglages = false; vueProfil(); return scrollTo(0, 0);
     case 'rappels-activer': return activerRappels();

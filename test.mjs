@@ -949,4 +949,29 @@ assert.ok(L.habitudeDuJour({ horaires: [] }, 4));
   }
 }
 
+// 2.0.10 : suivi des règles.
+{
+  const p = (d, f = null) => ({ d, f });
+  assert.deepEqual(L.lireRegles(null), { actif: false, periodes: [] });
+  assert.deepEqual(L.lireRegles('{cassé'), { actif: false, periodes: [] });
+  assert.deepEqual(L.lireRegles(JSON.stringify({ actif: true, periodes: [p('2026-11-30', '2026-11-01'), p('2026-02-31'), null, p('2026-11-02', '2026-11-06')] })),
+    { actif: true, periodes: [p('2026-11-02', '2026-11-06'), p('2026-11-30')] });
+  const auj = '2026-12-14', ps = [p('2026-10-05', '2026-10-09'), p('2026-11-02', '2026-11-06')];
+  assert.deepEqual(L.noterRegles(ps, p('2026-12-01'), auj).periodes.at(-1), p('2026-12-01'));
+  for (const faux of [p(''), p('2026-12-15'), p('2026-12-01', '2026-11-28'), p('2026-11-04'), p('2026-11-01', '2026-11-03'), p('2026-12-01', '2026-12-20')]) assert.ok(L.noterRegles(ps, faux, auj).erreur, JSON.stringify(faux));
+  assert.deepEqual(L.noterRegles(ps, p('2026-11-03', '2026-11-07'), auj, '2026-11-02').periodes, [ps[0], p('2026-11-03', '2026-11-07')]);   // corriger ne se gêne pas soi-même
+  assert.equal(L.reglesEnCours([p('2026-12-12')], auj).jour, 3);
+  assert.equal(L.reglesEnCours([p('2026-12-12', '2026-12-13')], auj), null);
+  assert.equal(L.reglesEnCours([p('2026-11-20')], auj), null);   // fin oubliée
+  assert.equal(L.reglesEnCours([], auj), null);
+  assert.equal(L.estimerRegles([ps[0]]), null);
+  assert.deepEqual(L.estimerRegles(ps), { cycle: 28, nb: 1, date: '2026-11-30' });   // le changement d'heure du 25/10 ne décale rien
+  assert.deepEqual(L.estimerRegles([p('2026-06-01'), ...ps, p('2026-12-02')]), { cycle: 29, nb: 2, date: '2026-12-31' });   // le trou de l'été est ignoré
+  // Donnée de santé : jamais dans data, donc ni copie du compte, ni export, ni IA. La clé ne sert qu'à lire et écrire.
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  assert.equal(app.match(/CLE_REGLES|orga-regles/g).length, 5);
+  assert.ok(!/data\.regles/.test(app) && !('regles' in L.vide()));
+}
+
 console.log('ok');

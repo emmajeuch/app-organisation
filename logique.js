@@ -1,6 +1,6 @@
 // Fonctions pures de l'app (sans page) : dates, créneaux, sauvegarde. Vérifiées par test.mjs.
 
-export const VERSION = '2.0.9';
+export const VERSION = '2.0.10';
 export const uid = () => Math.random().toString(36).slice(2, 10);
 const pad = n => String(n).padStart(2, '0');
 
@@ -1314,4 +1314,36 @@ export async function dechiffrerCopie(texte, compte) {
   const [iv, d] = texte.split('\n');
   const clair = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deB64(iv) }, await cleAes(compte.cle), deB64(d)));
   return JSON.parse(new TextDecoder().decode(await gzip(clair, false)));
+}
+
+// ---------- Suivi des règles (2.0.10) ----------
+// Donnée de santé : rangée à part de « data » (clé orga-regles), donc jamais dans la copie du compte, l'export ni les
+// messages au compagnon. Forme : { actif, periodes: [{ d: premier jour, f: dernier jour ou null }] }, de la plus ancienne à la plus récente.
+const estIso = x => typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x) && isoJour(deIso(x)) === x;
+const ecartJours = (a, b) => Math.round((deIso(b) - deIso(a)) / 864e5);
+const rangerRegles = ps => [...ps].sort((a, b) => a.d.localeCompare(b.d));
+export function lireRegles(brut) {
+  let o = null;
+  try { o = JSON.parse(brut); } catch {}
+  const ps = Array.isArray(o?.periodes) ? o.periodes.filter(p => estIso(p?.d)).map(p => ({ d: p.d, f: estIso(p.f) && p.f >= p.d ? p.f : null })) : [];
+  return { actif: o?.actif === true, periodes: rangerRegles(ps) };
+}
+// Ajoute ou remplace (ancien : le premier jour d'avant). Renvoie { periodes } ou { erreur }.
+export function noterRegles(periodes, p, auj, ancien = null) {
+  if (!estIso(p.d)) return { erreur: 'Donne le premier jour.' };
+  if (p.f && !estIso(p.f)) return { erreur: 'Le dernier jour n’est pas une date.' };
+  if (p.d > auj || (p.f && p.f > auj)) return { erreur: 'Cette date n’est pas encore passée.' };
+  if (p.f && p.f < p.d) return { erreur: 'Le dernier jour est avant le premier.' };
+  const autres = periodes.filter(x => x.d !== ancien), fin = p.f || p.d;
+  if (autres.some(x => p.d <= (x.f || x.d) && x.d <= fin)) return { erreur: 'Ces jours sont déjà notés.' };
+  return { periodes: rangerRegles([...autres, { d: p.d, f: p.f || null }]) };
+}
+// En cours : pas de dernier jour, et commencées il y a 10 jours au plus (au-delà, la fin a sans doute été oubliée).
+export const reglesEnCours = (periodes, auj) => { const p = periodes.at(-1); return p && !p.f && ecartJours(p.d, auj) <= 10 ? { ...p, jour: ecartJours(p.d, auj) + 1 } : null; };
+// Prochain premier jour : la médiane des 6 derniers cycles. Un écart hors de 15 à 60 jours est un oubli plutôt qu'un cycle.
+export function estimerRegles(periodes) {
+  const cycles = periodes.slice(1).map((p, i) => ecartJours(periodes[i].d, p.d)).filter(n => n >= 15 && n <= 60).slice(-6);
+  if (!cycles.length) return null;
+  const t = [...cycles].sort((a, b) => a - b), m = t.length >> 1, cycle = Math.round(t.length % 2 ? t[m] : (t[m - 1] + t[m]) / 2);
+  return { cycle, nb: cycles.length, date: isoJour(ajouterJours(deIso(periodes.at(-1).d), cycle)) };
 }

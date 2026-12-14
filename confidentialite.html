@@ -16,7 +16,7 @@
 </head>
 <body>
 <main class="app texte">
-  <header class="top"><div><h1>Confidentialité et mentions légales</h1><p>Mise à jour le 10 novembre 2026</p></div></header>
+  <header class="top"><div><h1>Confidentialité et mentions légales</h1><p>Mise à jour le 14 décembre 2026</p></div></header>
   <p><a href="./">Revenir à l’app</a></p>
 
   <h2>En bref</h2>
@@ -25,6 +25,7 @@
   <h2>Ce qui est enregistré, et où</h2>
   <ul>
     <li>Ton emploi du temps, tes tâches, tes notes, tes listes, ton sport, tes habitudes, ta progression et ton profil sont enregistrés dans le stockage de l’app, sur ton téléphone uniquement.</li>
+    <li>Le suivi des règles est facultatif et désactivé au départ. Ses dates restent sur ton téléphone, à part du reste : elles ne partent jamais, ni dans la copie chiffrée du compte, ni vers le compagnon, et ne sont pas dans la sauvegarde exportée. Tu les consultes et les corriges dans Notes, et tu les effaces dans Profil › Réglages › Suivi des règles, ou avec toutes tes données.</li>
     <li>Les fichiers de l’app sont gardés en cache sur ton téléphone pour qu’elle marche sans réseau.</li>
     <li>Une sauvegarde exportée est un fichier que tu ranges où tu veux (Fichiers, iCloud Drive…). Garde-la dans un espace personnel protégé.</li>
   </ul>
@@ -60,7 +61,7 @@
   <h2>Si tu crées un compte</h2>
   <p>Le compte est facultatif : rien ne part tant que tu n’en crées pas (à la première ouverture, ou Profil › Réglages › Compte et sauvegarde), et tu peux le supprimer à tout moment.</p>
   <ul>
-    <li><b>Ce qui part vers le serveur</b> : une copie de toutes tes données, chiffrée sur ton téléphone avant de partir (AES-256), rangée sous une empreinte tirée de ton identifiant et de ton mot de passe. Ni ton identifiant ni ton mot de passe ne partent : la clé est calculée sur ton téléphone, et sans elle la copie est illisible, pour Cloudflare comme pour l’autrice de l’app.</li>
+    <li><b>Ce qui part vers le serveur</b> : une copie de tes données (sauf le suivi des règles), chiffrée sur ton téléphone avant de partir (AES-256), rangée sous une empreinte tirée de ton identifiant et de ton mot de passe. Ni ton identifiant ni ton mot de passe ne partent : la clé est calculée sur ton téléphone, et sans elle la copie est illisible, pour Cloudflare comme pour l’autrice de l’app.</li>
     <li><b>Pourquoi</b> : pouvoir retrouver tes données si ton téléphone les efface, si tu supprimes l’icône ou si tu changes de téléphone.</li>
     <li><b>Où</b> : chez Cloudflare (Workers KV, offre gratuite), comme les rappels. Les données peuvent être stockées hors de l’Union européenne, mais elles y sont chiffrées.</li>
     <li><b>Combien de temps</b> : seule la dernière copie est gardée, remplacée au plus une fois par heure. Elle est effacée quand tu supprimes ton compte, quand tu effaces tes données, ou au bout de 180 jours sans nouvelle copie.</li>
